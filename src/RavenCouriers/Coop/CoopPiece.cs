@@ -60,6 +60,17 @@ namespace RavenCouriers.Coop
                 UnityEngine.Object.DestroyImmediate(hive);
             }
 
+            // The beehive's buzzing comes from its own audio children ("SFX" and "bees" in the vanilla prefab),
+            // not from the Beehive script. Strip them so a coop is silent.
+            foreach (AudioSource source in prefab.GetComponentsInChildren<AudioSource>(true))
+            {
+                UnityEngine.Object.DestroyImmediate(source);
+            }
+            foreach (ZSFX sfx in prefab.GetComponentsInChildren<ZSFX>(true))
+            {
+                UnityEngine.Object.DestroyImmediate(sfx);
+            }
+
             Container container = prefab.GetComponent<Container>();
             if (container == null) container = prefab.AddComponent<Container>();
             container.m_name = "Raven Coop";
