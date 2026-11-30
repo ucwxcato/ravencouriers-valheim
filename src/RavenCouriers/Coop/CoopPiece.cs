@@ -15,7 +15,6 @@ namespace RavenCouriers.Coop
     {
         internal const string PieceName = "RC_Coop";
         internal const string BasePieceName = "piece_beehive";
-        private const int ContainerWidth = 4;
 
         private static bool _registered;
 
@@ -74,8 +73,9 @@ namespace RavenCouriers.Coop
             Container container = prefab.GetComponent<Container>();
             if (container == null) container = prefab.AddComponent<Container>();
             container.m_name = "Raven Coop";
-            container.m_width = ContainerWidth;
-            container.m_height = Math.Max(1, (int)Math.Ceiling(Plugin.InboxSlots.Value / (double)ContainerWidth));
+            // Fixed grid that fits every section for any inbox size in config (see CoopLayout).
+            container.m_width = CoopLayout.ColumnCount;
+            container.m_height = CoopLayout.RowCount;
 
             if (visualPrefab != null) BirdHouseVisual.Apply(prefab, visualPrefab);
             prefab.AddComponent<RavenCoop>();

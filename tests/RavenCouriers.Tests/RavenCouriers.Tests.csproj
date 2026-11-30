@@ -13,5 +13,6 @@
   <ItemGroup>
     <!-- Test only the pure flight math. The plugin itself is not referenced, so no Valheim assemblies are needed. -->
     <Compile Include="..\..\src\RavenCouriers\Flight\FlightRules.cs" Link="FlightRules.cs" />
+    <Compile Include="..\..\src\RavenCouriers\Coop\CoopLayout.cs" Link="CoopLayout.cs" />
   </ItemGroup>
 </Project>
