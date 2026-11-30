@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>RavenCouriers</AssemblyName>
+    <RootNamespace>RavenCouriers</RootNamespace>
+    <Version>0.1.0</Version>
+    <ValheimPath Condition="'$(ValheimPath)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Valheim</ValheimPath>
+    <ProfilePath Condition="'$(ProfilePath)' == ''">C:\Users\magni\AppData\Roaming\com.kesomannen.gale\valheim\profiles\Raven Couriers test profile</ProfilePath>
+    <CachePath Condition="'$(CachePath)' == ''">$(UserProfile)\.nuget\packages</CachePath>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Exclude the pure-math test target and build output from the plugin compile. -->
+    <Compile Remove="tests/**" />
+    <Compile Remove="bin/**;obj/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Unity AssetBundle built from unity/RavenCouriers-Valheim. Rebuild the plugin after every bundle change. -->
+    <EmbeddedResource Include="Bundles\ravencouriers_birdhouse" LogicalName="ravencouriers_birdhouse" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" />
+    <Reference Include="assembly_valheim" HintPath="$(ValheimPath)\valheim_Data\Managed\assembly_valheim.dll" Publicize="true" Private="false" />
+    <Reference Include="$(ValheimPath)\valheim_Data\Managed\UnityEngine*.dll" Private="false" />
+    <Reference Include="$(ValheimPath)\valheim_Data\Managed\assembly_utils.dll" Private="false" />
+    <Reference Include="$(ValheimPath)\valheim_Data\Managed\assembly_guiutils.dll" Private="false" />
+    <Reference Include="$(ValheimPath)\valheim_Data\Managed\SoftReferenceableAssets.dll" Private="false" />
+    <Reference Include="BepInEx" HintPath="$(ProfilePath)\BepInEx\core\BepInEx.dll" Private="false" />
+    <Reference Include="BepInEx.Harmony" HintPath="$(ProfilePath)\BepInEx\core\BepInEx.Harmony.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(ProfilePath)\BepInEx\core\0Harmony20.dll" Private="false" />
+    <Reference Include="Jotunn" HintPath="$(ProfilePath)\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll" Private="false" />
+  </ItemGroup>
+</Project>

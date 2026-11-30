@@ -1,6 +1,117 @@
-# Build output
-bin/
-obj/
-*.user
+# ---------------------------------------------------------------
+# RavenCouriers repo ignore rules
+# Keep Unity .meta files and the source GLB/PNG assets committed.
+# ---------------------------------------------------------------
+
+# .NET build output (plugin, spike, tests)
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+*.dll
+*.pdb
+*.mdb
+*.nupkg
+*.snupkg
+TestResults/
+coverage*/
+*.coverage
+*.trx
+artifacts/
+project.lock.json
+project.fragment.lock.json
+.nuget/
+/packages/   # NuGet legacy folder at repo root only; Unity Packages/ must stay tracked
+
+# Visual Studio / Rider / VS Code
 .vs/
+.vscode/
+.idea/
 *.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+*.userprefs.meta
+*.ncb
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.opendb
+*.pidb
+*.booproj
+*.svd
+_ReSharper*/
+*.[Rr]e[Ss]harper
+*.DotSettings.user
+*.csproj.user
+
+# Unity project: generated folders (rebuilt by Unity on open)
+unity/**/[Ll]ibrary/
+unity/**/[Tt]emp/
+unity/**/[Oo]bj/
+unity/**/[Bb]uild/
+unity/**/[Bb]uilds/
+unity/**/[Ll]ogs/
+unity/**/[Uu]ser[Ss]ettings/
+unity/**/MemoryCaptures/
+unity/**/RecordedFiles/
+unity/**/*.csproj
+unity/**/*.unityproj
+unity/**/*.sln
+unity/**/*.suo
+unity/**/*.tmp
+unity/**/*.app
+unity/**/*.apk
+unity/**/*.unitypackage
+unity/**/*.booproj
+unity/**/sysinfo.txt
+unity/**/crashlytics-build.properties
+unity/**/Assembly-CSharp*.csproj
+unity/**/Assembly-CSharp*.sln
+
+# Unity bundle output: built per release, not hand-edited
+# (the plugin embeds the bundle it needs from src/RavenCouriers/Bundles)
+unity/**/Builds/
+
+# Logs and crash dumps
+*.log
+*.log.*
+*.stackdump
+*.dmp
+*.hprof
+crashlytics*.properties
+
+# OS junk
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*~
+*.swp
+*.tmp
+*.bak
+
+# Secrets and local settings: never commit
+.env
+.env.*
+*.env
+secrets.*
+*.pem
+*.pfx
+*.p12
+*.key
+credentials*
+*.credentials
+local.settings.json
+appsettings.Local.json
+.claude/settings.local.json
+*.local.json
+
+# Local Valheim/Gale test-profile artifacts (never part of the repo)
+BepInEx/
+doorstop_config.ini
+winhttp.dll
+changelog.txt
+start_*.sh
