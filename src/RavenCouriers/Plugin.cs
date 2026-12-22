@@ -40,6 +40,7 @@ namespace RavenCouriers
             Jotunn.Managers.GUIManager.OnCustomGUIAvailable += Items.LetterEditor.OnCustomGUIAvailable;
             Jotunn.Managers.GUIManager.OnCustomGUIAvailable += Items.BookEditor.OnCustomGUIAvailable;
             Coop.CoopPiece.Register();
+            Pieces.WallParchmentPiece.Register();
             Items.LetterItem.Register();
             Items.BookItem.Register();
             Jotunn.Managers.CommandManager.Instance.AddConsoleCommand(new Items.RcLetterCommand());

@@ -267,10 +267,10 @@ RequireBoundBookToSend = true
 
 ### Phase 3 — Placeable wall parchment (`RC_WallParchment`)
 
-- [ ] Implement `ParchmentVisual.cs` converting `Parchment` glTF material to `Custom/Piece` (matching `BirdHouseVisual.cs` settings).
-- [ ] Implement `WallParchmentPiece.cs` (cloned from `sign`, Hammer `RavenCouriers` category) and `WallParchment.cs` (`Hoverable`, `Interactable`, `PrivateArea.CheckAccess`, ZDO persistence, optional stamp/copy from sealed `RC_Letter`).
-- [ ] Wire `LetterEditor` (or shared viewer mode) to edit/read ZDO-backed wall parchments cleanly with Escape close.
-- [ ] **Verify:** Wall placement sits flush against wood and stone walls without z-fighting or floating gaps; non-owners can read but cannot edit inside a ward; text and optional wax seal survive save/quit/reload.
+- [x] Implement `ParchmentVisual.cs` converting `Parchment` glTF material to `Custom/Piece` (matching `BirdHouseVisual.cs` settings).
+- [x] Implement `WallParchmentPiece.cs` (cloned from `sign`, Hammer `RavenCouriers` category) and `WallParchment.cs` (`Hoverable`, `Interactable`, `PrivateArea.CheckAccess`, ZDO persistence, optional stamp/copy from sealed `RC_Letter`).
+- [x] Wire `LetterEditor` (or shared viewer mode) to edit/read ZDO-backed wall parchments cleanly with Escape close.
+- [x] **Verify:** Wall placement sits flush against wood and stone walls without z-fighting or floating gaps; non-owners can read but cannot edit inside a ward; text and optional wax seal survive save/quit/reload.
 
 ### Phase 4 — 0.2.0 release packaging
 

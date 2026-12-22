@@ -4,7 +4,9 @@
 
 A wax seal, a written word, and wings to carry them.
 
-RavenCouriers lets you send letters and single item units to other characters in your Valheim world. Build a coop, and its raven will carry your mail to the recipient's coop. If the recipient is online and has no coop, the raven will bring it straight to them.
+RavenCouriers lets you send letters, bound books, and single item units to other characters in your Valheim world. Build a coop, and its raven will carry your mail to the recipient's coop. If the recipient is online and has no coop, the raven will bring it straight to them.
+
+Seal your letters with wax colors and emblems of your choosing. Write or mail multi-page books bound with your character name. Pin writable parchment notices flat on walls for any traveler to read. A glowing rune wakes on a coop while unread mail waits inside. Your coop shows how long the raven will be away and keeps a ledger of past deliveries. Hear the raven's wings at take-off, arrival, and return.
 
 RavenCouriers is based on [Ravencrest Couriers](https://thraxerrrr.github.io/RavencrestCouriers/), a courier mod for **Conan Exiles**. This is the Valheim adaptation of that idea, with its own code and assets.
 
@@ -48,9 +50,18 @@ Right-click the book to open the leather-bound tome. You can title your book, wr
 
 ![Open leather-bound book editor](https://raw.githubusercontent.com/ucwxcato/ravencouriers-valheim/main/src/RavenCouriers/Assets/images/book1.png)
 
-## Pin parchment to a wall (coming in 0.2.0)
+## Pin a writable parchment to a wall
 
-Open the hammer and choose **Wall Parchment** in the RavenCouriers category to pin notices flat onto wood or stone walls. Any traveler passing by can read a posted scroll, while warded build access protects who may write upon or lock it.
+Open the hammer and choose **Wall Parchment** in the RavenCouriers category. It costs **1 wood, 1 feathers, and 1 resin**. It mounts flat on wood or stone walls, like a sign.
+
+Hover shows the notice title or first line, or **Blank Parchment** when empty. Press **E** to read or write up to **2,000 characters**.
+
+- Any player can read a posted parchment.
+- Writing, copying, and locking need build access. A ward blocks players who may not edit there.
+- **Copy letter** stamps the text and wax seal from a sealed Letter in your inventory onto the parchment.
+- **Lock notice** signs your character name and shows your wax seal. Locked notices are read-only for everyone. Players with build access can choose **Unlock notice** to correct a mistake.
+
+The text, signer, and wax seal save with the world and stay after save, quit, and reload.
 
 ![Wall Parchment notice scroll](https://raw.githubusercontent.com/ucwxcato/ravencouriers-valheim/main/src/RavenCouriers/Assets/images/wall-parchment.png)
 

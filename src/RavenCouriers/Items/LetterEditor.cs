@@ -58,7 +58,16 @@ namespace RavenCouriers.Items
         private static Text _emblemPickerLabel;
         private static Text _sealStatus;
         private static TextMeshProUGUI _signatureText;
+        private static TextMeshProUGUI _titleLabel;
         private static bool _sealConfirmPending;
+        private static GameObject _copyLetterButton;
+        private static GameObject _lockButton;
+        private static Text _lockButtonLabel;
+        private static Pieces.WallParchment _wallParchment;
+        private static bool _wallHasAccess;
+        private static string _wallPendingSealColor = WaxSealCatalog.DefaultColorId;
+        private static string _wallPendingSealEmblem = WaxSealCatalog.DefaultEmblemId;
+        private static string _wallStatusMessage = "";
 
         internal static bool IsOpen => _open;
 
@@ -82,6 +91,15 @@ namespace RavenCouriers.Items
             _emblemPickerLabel = null;
             _sealStatus = null;
             _signatureText = null;
+            _titleLabel = null;
+            _copyLetterButton = null;
+            _lockButton = null;
+            _lockButtonLabel = null;
+            _wallParchment = null;
+            _wallHasAccess = false;
+            _wallPendingSealColor = WaxSealCatalog.DefaultColorId;
+            _wallPendingSealEmblem = WaxSealCatalog.DefaultEmblemId;
+            _wallStatusMessage = "";
             _sealConfirmPending = false;
             _blockedInput = false;
 
@@ -99,15 +117,53 @@ namespace RavenCouriers.Items
             }
             if (item == null) return;
 
+            _wallParchment = null;
+            _wallHasAccess = false;
+            _wallStatusMessage = "";
             _item = item;
             _sourceInventory = sourceInventory;
             _sealConfirmPending = false;
             Player player = Player.m_localPlayer;
             _readOnly = player == null || sourceInventory == null || sourceInventory != player.GetInventory() || LetterItem.IsSealed(item);
 
+            _input.characterLimit = LetterItem.MaxCharacters;
             _input.text = LetterItem.GetText(item);
             _input.readOnly = _readOnly;
 
+            ShowPanel(!_readOnly);
+            RefreshSealState();
+        }
+
+        internal static void OpenWallParchment(Pieces.WallParchment wall)
+        {
+            if (_root == null)
+            {
+                Plugin.Error("The letter editor is not built yet.");
+                return;
+            }
+            if (wall == null) return;
+
+            _item = null;
+            _sourceInventory = null;
+            _wallParchment = wall;
+            _sealConfirmPending = false;
+            _wallHasAccess = wall.HasBuildAccess(false);
+            bool locked = wall.IsLocked();
+            _readOnly = locked || !_wallHasAccess;
+            _wallPendingSealColor = wall.GetSealColorId();
+            _wallPendingSealEmblem = wall.GetSealEmblemId();
+            _wallStatusMessage = "";
+
+            _input.characterLimit = Pieces.WallParchment.MaxTextLength;
+            _input.text = wall.GetText();
+            _input.readOnly = _readOnly;
+
+            ShowPanel(!_readOnly);
+            RefreshSealState();
+        }
+
+        private static void ShowPanel(bool activateInput)
+        {
             if (!_open)
             {
                 _previousCursorLock = Cursor.lockState;
@@ -122,13 +178,11 @@ namespace RavenCouriers.Items
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-            if (!_readOnly)
+            if (activateInput)
             {
                 _input.ActivateInputField();
                 _input.MoveTextEnd(false);
             }
-
-            RefreshSealState();
         }
 
         internal static void Close()
@@ -151,12 +205,21 @@ namespace RavenCouriers.Items
 
             _item = null;
             _sourceInventory = null;
+            _wallParchment = null;
+            _wallHasAccess = false;
+            _wallStatusMessage = "";
             _sealConfirmPending = false;
         }
 
         private static void SaveCurrentText()
         {
-            if (_item == null || _readOnly || _input == null) return;
+            if (_input == null) return;
+            if (_wallParchment != null)
+            {
+                if (!_readOnly) _wallParchment.SaveText(_input.text);
+                return;
+            }
+            if (_item == null || _readOnly) return;
             LetterItem.SetText(_item, _input.text);
         }
 
@@ -204,7 +267,7 @@ namespace RavenCouriers.Items
             // Stationery header.
             CreateLabel(gui, "LetterKicker", "RAVEN COURIER", paper.transform,
                 new Vector2(62f, -46f), 280f, 22f, gui.NorseBold, 15, MutedInkColor, TextAnchor.UpperLeft);
-            CreateTMPLabel("LetterTitle", "A Letter", paper.transform,
+            _titleLabel = CreateTMPLabel("LetterTitle", "A Letter", paper.transform,
                 new Vector2(58f, -70f), new Vector2(360f, 54f), TitleFontSize, InkColor);
             CreateLabel(gui, "LetterHint", "By raven, across the lands", paper.transform,
                 new Vector2(442f, -84f), 210f, 24f, gui.AveriaSerif, 14, MutedInkColor, TextAnchor.UpperRight);
@@ -258,6 +321,14 @@ namespace RavenCouriers.Items
             _sealButton = CreateTrayButton(gui, "RavenCouriersSealLetter", "Seal letter",
                 tray.transform, new Vector2(558f, -11f), new Vector2(148f, 36f), 14, SealCurrentLetter);
             _sealButtonLabel = _sealButton.GetComponentInChildren<Text>();
+
+            _copyLetterButton = CreateTrayButton(gui, "RavenCouriersCopyLetter", "Copy letter",
+                tray.transform, new Vector2(308f, -11f), new Vector2(148f, 36f), 13, CopyFromHeldLetter);
+            _lockButton = CreateTrayButton(gui, "RavenCouriersLockNotice", "Lock notice",
+                tray.transform, new Vector2(466f, -11f), new Vector2(148f, 36f), 13, ToggleLockNotice);
+            _lockButtonLabel = _lockButton.GetComponentInChildren<Text>();
+            _copyLetterButton.SetActive(false);
+            _lockButton.SetActive(false);
 
             CreateTrayButton(gui, "RavenCouriersLetterDone", "Done",
                 tray.transform, new Vector2(714f, -11f), new Vector2(88f, 36f), 14, Close);
@@ -410,6 +481,20 @@ namespace RavenCouriers.Items
 
         private static void RefreshSealState()
         {
+            if (_wallParchment != null)
+            {
+                RefreshWallState();
+                return;
+            }
+
+            if (_copyLetterButton != null) _copyLetterButton.SetActive(false);
+            if (_lockButton != null) _lockButton.SetActive(false);
+            if (_titleLabel != null)
+            {
+                _titleLabel.text = "A Letter";
+                _titleLabel.fontSize = TitleFontSize;
+            }
+
             bool sealedLetter = _item != null && LetterItem.IsSealed(_item);
             bool canSeal = _item != null && !_readOnly && !sealedLetter;
 
@@ -460,6 +545,147 @@ namespace RavenCouriers.Items
             }
         }
 
+        private static void RefreshWallState()
+        {
+            if (_wallParchment == null) return;
+
+            bool locked = _wallParchment.IsLocked();
+            bool canEdit = _wallHasAccess && !locked;
+
+            if (_sealButton != null) _sealButton.SetActive(false);
+            if (_colorPickerButton != null) _colorPickerButton.SetActive(false);
+            if (_emblemPickerButton != null) _emblemPickerButton.SetActive(false);
+
+            if (_copyLetterButton != null)
+            {
+                _copyLetterButton.SetActive(canEdit && FindSealedLetter(Player.m_localPlayer) != null);
+            }
+            if (_lockButton != null)
+            {
+                _lockButton.SetActive(_wallHasAccess);
+                if (_lockButtonLabel != null) _lockButtonLabel.text = locked ? "Unlock notice" : "Lock notice";
+            }
+
+            if (_titleLabel != null)
+            {
+                _titleLabel.text = _wallParchment.GetDisplayName();
+                _titleLabel.fontSize = 36f;
+            }
+
+            string colorId = locked ? _wallParchment.GetSealColorId() : _wallPendingSealColor;
+            string emblemId = locked ? _wallParchment.GetSealEmblemId() : _wallPendingSealEmblem;
+            string signer = locked ? _wallParchment.GetSigner() : "";
+
+            bool showSeal = locked || canEdit;
+            if (_sealTails != null) _sealTails.SetActive(showSeal);
+            if (_sealObject != null)
+            {
+                _sealObject.SetActive(showSeal);
+                ParchmentFontProvider.UpdateSealObject(_sealObject, colorId, emblemId);
+            }
+            if (_signatureText != null) _signatureText.text = signer;
+
+            if (!string.IsNullOrEmpty(_wallStatusMessage))
+            {
+                SetText(_sealStatus, _wallStatusMessage);
+            }
+            else if (locked)
+            {
+                SetText(_sealStatus, string.IsNullOrWhiteSpace(signer) ? "Locked notice" : $"Signed by {signer}");
+            }
+            else if (_readOnly)
+            {
+                SetText(_sealStatus, "Read-only view");
+            }
+            else
+            {
+                SetText(_sealStatus, "Posted notice. Lock to sign your name.");
+            }
+        }
+
+        private static ItemDrop.ItemData FindSealedLetter(Player player)
+        {
+            if (player == null) return null;
+            Inventory inventory = player.GetInventory();
+            if (inventory == null) return null;
+
+            foreach (ItemDrop.ItemData item in inventory.GetAllItems())
+            {
+                if (LetterItem.IsLetter(item) && LetterItem.IsSealed(item)
+                    && !string.IsNullOrWhiteSpace(LetterItem.GetText(item)))
+                {
+                    return item;
+                }
+            }
+            return null;
+        }
+
+        private static void CopyFromHeldLetter()
+        {
+            if (_wallParchment == null || _readOnly) return;
+
+            ItemDrop.ItemData letter = FindSealedLetter(Player.m_localPlayer);
+            if (letter == null)
+            {
+                _wallStatusMessage = "No sealed letter in your inventory.";
+                RefreshSealState();
+                return;
+            }
+
+            string body = Pieces.WallParchment.ClampText(LetterItem.GetText(letter));
+            _input.text = body;
+            _wallPendingSealColor = LetterItem.GetSealColorId(letter);
+            _wallPendingSealEmblem = LetterItem.GetSealEmblemId(letter);
+            _wallParchment.SaveText(body);
+
+            string signer = LetterItem.GetSigner(letter);
+            _wallStatusMessage = string.IsNullOrWhiteSpace(signer)
+                ? "Copied the letter."
+                : $"Copied the letter from {signer}.";
+            RefreshSealState();
+        }
+
+        private static void ToggleLockNotice()
+        {
+            if (_wallParchment == null || !_wallHasAccess) return;
+
+            if (_wallParchment.IsLocked())
+            {
+                _wallParchment.SetLocked(false, "", _wallPendingSealColor, _wallPendingSealEmblem);
+                _readOnly = false;
+                if (_input != null)
+                {
+                    _input.readOnly = false;
+                    _input.ActivateInputField();
+                    _input.MoveTextEnd(false);
+                }
+                _wallStatusMessage = "Notice unlocked for editing.";
+                RefreshSealState();
+                return;
+            }
+
+            Player player = Player.m_localPlayer;
+            string signer = player != null ? player.GetPlayerName() : "";
+            if (string.IsNullOrWhiteSpace(signer))
+            {
+                _wallStatusMessage = "Your character name is not available yet.";
+                RefreshSealState();
+                return;
+            }
+
+            string body = _input != null ? _input.text : _wallParchment.GetText();
+            _wallParchment.SaveText(body);
+            _wallParchment.SetLocked(true, signer, _wallPendingSealColor, _wallPendingSealEmblem);
+            _readOnly = true;
+            if (_input != null)
+            {
+                _input.readOnly = true;
+                _input.DeactivateInputField();
+            }
+            _wallStatusMessage = "";
+            RefreshSealState();
+        }
+
         private static void SetText(Text target, string value)
         {
             if (target != null) target.text = value;
@@ -467,7 +693,13 @@ namespace RavenCouriers.Items
 
         private static void OnTextChanged(string value)
         {
-            if (_item == null || _readOnly) return;
+            if (_readOnly) return;
+            if (_wallParchment != null)
+            {
+                _wallStatusMessage = "";
+                return;
+            }
+            if (_item == null) return;
             _sealConfirmPending = false;
             LetterItem.SetText(_item, value);
         }
