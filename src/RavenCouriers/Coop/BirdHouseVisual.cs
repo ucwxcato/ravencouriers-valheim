@@ -29,7 +29,7 @@ namespace RavenCouriers.Coop
         }
 
         // Replace the beehive's visuals with the bird house. The beehive's colliders and its Piece/ZNetView stay.
-        internal static void Apply(GameObject pieceRoot, GameObject visualPrefab, GameObject basePrefab)
+        internal static void Apply(GameObject pieceRoot, GameObject visualPrefab)
         {
             // The beehive's LODGroup would re-enable its old renderers after this method disables them.
             foreach (LODGroup lod in pieceRoot.GetComponents<LODGroup>())
@@ -53,13 +53,13 @@ namespace RavenCouriers.Coop
             // The source bundle is built at 1.2 m; the owner wants the raven coop twice that size.
             visual.transform.localScale *= VisualScaleMultiplier;
 
-            Shader shader = FindPieceShader(basePrefab);
-            if (shader == null) shader = Shader.Find(ValheimShader);
+            Shader shader = Shader.Find(ValheimShader);
             if (shader == null)
             {
-                Plugin.Error("No Valheim piece shader was found, so the bird house keeps its imported material and may render magenta.");
+                Plugin.Error($"Valheim shader '{ValheimShader}' was not found. The bird house cannot use its imported glTF material.");
                 return;
             }
+            Plugin.Info($"Bird house visual using shader '{shader.name}'.");
 
             foreach (Renderer renderer in visual.GetComponentsInChildren<Renderer>(true))
             {
@@ -82,6 +82,8 @@ namespace RavenCouriers.Coop
 
             Texture normalTexture = GetTexture(source, "normalTexture");
             if (normalTexture == null) normalTexture = GetTexture(source, "_BumpMap");
+
+            Plugin.Info($"Bird house material '{source.name}': sourceShader='{source.shader?.name}', base='{baseTexture?.name}', normal='{normalTexture?.name}'.");
 
             Color color = source.HasProperty("baseColorFactor") ? source.GetColor("baseColorFactor") : Color.white;
             var material = new Material(shader)
@@ -123,20 +125,6 @@ namespace RavenCouriers.Coop
         private static Texture GetTexture(Material material, string property)
         {
             return material.HasProperty(property) ? material.GetTexture(property) : null;
-        }
-
-        private static Shader FindPieceShader(GameObject basePrefab)
-        {
-            if (basePrefab == null) return null;
-
-            foreach (Renderer renderer in basePrefab.GetComponentsInChildren<Renderer>(true))
-            {
-                foreach (Material material in renderer.sharedMaterials)
-                {
-                    if (material != null && material.shader != null) return material.shader;
-                }
-            }
-            return null;
         }
 
         private static bool TryLoadBundle()
