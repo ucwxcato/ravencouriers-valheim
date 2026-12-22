@@ -410,6 +410,11 @@ namespace RavenCouriers.Coop
                 Refresh("Seal the letter before placing it in the outbox.");
                 return;
             }
+            if (BookItem.IsBook(item) && !BookItem.CanSend(item))
+            {
+                Refresh("Bind the book before placing it in the outbox.");
+                return;
+            }
 
             Container container = _coop != null ? _coop.GetComponent<Container>() : null;
             Player player = Player.m_localPlayer;
@@ -683,7 +688,11 @@ namespace RavenCouriers.Coop
         {
             if (_sendButton == null) return;
             RecipientInfo recipient = SelectedRecipient();
-            bool enabled = _coop != null && _coop.IsRavenHome && FirstOutboxItem() != null && recipient != null
+            ItemDrop.ItemData first = FirstOutboxItem();
+            bool itemReady = first != null
+                && (!LetterItem.IsLetter(first) || LetterItem.CanSend(first))
+                && (!BookItem.IsBook(first) || BookItem.CanSend(first));
+            bool enabled = _coop != null && _coop.IsRavenHome && itemReady && recipient != null
                 && recipient.Mode != RecipientDeliveryMode.OfflineNoBox
                 && recipient.Mode != RecipientDeliveryMode.Self
                 && recipient.CooldownSeconds <= 0d;
@@ -758,6 +767,13 @@ namespace RavenCouriers.Coop
 
         private static string ItemTileLabel(ItemDrop.ItemData item)
         {
+            if (BookItem.IsBook(item))
+            {
+                string title = FirstLineSnippet(BookItem.GetTitle(item), 12);
+                if (!string.IsNullOrEmpty(title)) return title;
+                return BookItem.IsBound(item) ? "Book" : "Draft";
+            }
+
             if (!LetterItem.IsLetter(item)) return ItemName(item);
 
             string snippet = FirstLineSnippet(LetterItem.GetText(item), 12);
@@ -767,6 +783,12 @@ namespace RavenCouriers.Coop
 
         private static string ItemShortLabel(ItemDrop.ItemData item)
         {
+            if (BookItem.IsBook(item))
+            {
+                string title = FirstLineSnippet(BookItem.GetTitle(item), 24);
+                return string.IsNullOrEmpty(title) ? ItemName(item) : $"\"{title}\"";
+            }
+
             if (!LetterItem.IsLetter(item)) return ItemName(item);
 
             string snippet = FirstLineSnippet(LetterItem.GetText(item), 24);
@@ -776,6 +798,23 @@ namespace RavenCouriers.Coop
         internal static void ShowTileHover(ItemDrop.ItemData item)
         {
             if (!_open || item == null) return;
+            if (BookItem.IsBook(item))
+            {
+                BookDocument doc = BookItem.ReadDocument(item);
+                string title = FirstLineSnippet(doc.Title, 40);
+                if (string.IsNullOrEmpty(title)) title = BookDocument.DefaultTitle;
+                string pagePart = doc.PageCount == 1 ? "1 page" : $"{doc.PageCount} pages";
+                if (!doc.IsBound)
+                {
+                    SetText(_statusText, $"Draft book \"{title}\" ({pagePart}, bind before sending)");
+                    return;
+                }
+
+                string author = string.IsNullOrWhiteSpace(doc.Author) ? "" : $", by {doc.Author}";
+                SetText(_statusText, $"Book \"{title}\" ({pagePart}{author}) - right-click to read");
+                return;
+            }
+
             if (!LetterItem.IsLetter(item))
             {
                 string count = item.m_stack > 1 ? $" (x{item.m_stack})" : "";
@@ -980,13 +1019,26 @@ namespace RavenCouriers.Coop
         }
     }
 
-    internal sealed class CoopTileHover : MonoBehaviour, IPointerEnterHandler
+    internal sealed class CoopTileHover : MonoBehaviour, IPointerEnterHandler, IPointerClickHandler
     {
         internal ItemDrop.ItemData Item;
 
         public void OnPointerEnter(PointerEventData eventData)
         {
             if (Item != null) CoopPanel.ShowTileHover(Item);
+        }
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (Item == null || eventData == null || eventData.button != PointerEventData.InputButton.Right) return;
+            if (BookItem.IsBook(Item))
+            {
+                BookEditor.Open(Item, null);
+            }
+            else if (LetterItem.IsLetter(Item))
+            {
+                LetterEditor.Open(Item, null);
+            }
         }
     }
 
@@ -1013,6 +1065,7 @@ namespace RavenCouriers.Coop
         private void Update()
         {
             if (!CoopPanel.IsOpen) return;
+            if (BookEditor.IsOpen || LetterEditor.IsOpen) return;
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 CoopPanel.Close();

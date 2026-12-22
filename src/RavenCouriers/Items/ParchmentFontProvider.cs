@@ -292,33 +292,68 @@ namespace RavenCouriers.Items
             return SpriteFromPixels(pixels, size, "RavenCouriersLetterPaper");
         }
 
-        // Neutral grayscale wax disc so Image.color can tint it to any seal color.
+        // Neutral grayscale sculpted wax seal (128x128) so Image.color tints it to any WaxSealCatalog color.
         private static Sprite CreateNeutralSealSprite()
         {
-            const int size = 64;
+            const int size = 128;
             var pixels = new Color32[size * size];
-            var random = new System.Random(931);
-            var wax = new Color32(218, 218, 218, 255);
-            var dark = new Color32(138, 138, 138, 255);
-            var highlight = new Color32(255, 255, 255, 255);
+            const float center = (size - 1) * 0.5f;
 
             for (int y = 0; y < size; y++)
             {
+                float dy = (y - center) / 56f;
                 for (int x = 0; x < size; x++)
                 {
-                    float dx = x - 31.5f;
-                    float dy = y - 31.5f;
-                    float distance = Mathf.Sqrt(dx * dx + dy * dy);
-                    float ragged = 27f + random.Next(-2, 3);
-                    if (distance > ragged)
+                    float dx = (x - center) / 56f;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float angle = Mathf.Atan2(dy, dx);
+
+                    // Organic 9-lobe molten wax edge matching ParchmentLetter.png.
+                    float edgeRadius = 0.90f + 0.065f * Mathf.Sin(angle * 9f + 0.4f) + 0.025f * Mathf.Cos(angle * 5f - 1.1f);
+                    if (dist > edgeRadius)
                     {
-                        pixels[y * size + x] = new Color32(0, 0, 0, 0);
+                        // Soft subtle contact shadow outside the wax rim.
+                        float shadowDist = dist - edgeRadius;
+                        if (shadowDist < 0.08f && dx - dy > -0.4f)
+                        {
+                            byte a = (byte)Mathf.RoundToInt((1f - shadowDist / 0.08f) * 95f);
+                            pixels[y * size + x] = new Color32(18, 12, 8, a);
+                        }
+                        else
+                        {
+                            pixels[y * size + x] = new Color32(0, 0, 0, 0);
+                        }
                         continue;
                     }
 
-                    if (distance > 23f) pixels[y * size + x] = dark;
-                    else if (dx + dy < -14f) pixels[y * size + x] = highlight;
-                    else pixels[y * size + x] = wax;
+                    // Directional light from top-left (-dx, +dy in texture space).
+                    float light = Mathf.Clamp((-dx * 0.65f + dy * 0.75f), -1f, 1f);
+                    float v = 198f;
+
+                    if (dist > edgeRadius - 0.11f)
+                    {
+                        // Dark outer wax bevel rim.
+                        float t = (edgeRadius - dist) / 0.11f;
+                        v = Mathf.Lerp(112f, 198f, t);
+                    }
+                    else if (dist > 0.62f)
+                    {
+                        // Raised outer wax collar with top-left specular highlight.
+                        v = 210f + light * 34f;
+                    }
+                    else if (dist > 0.54f)
+                    {
+                        // Recessed ring groove around the stamped basin.
+                        v = 148f + light * 18f;
+                    }
+                    else
+                    {
+                        // Inner stamped wax basin.
+                        v = 186f + light * 14f;
+                    }
+
+                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(v), 0, 255);
+                    pixels[y * size + x] = new Color32(b, b, b, 255);
                 }
             }
 

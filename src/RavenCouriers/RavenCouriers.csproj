@@ -24,6 +24,8 @@
     <EmbeddedResource Include="Assets\Fonts\arabella\1001fonts-arabella-eula.txt" LogicalName="RavenCouriers.Arabella-EULA.txt" />
     <!-- Owner-provided parchment letter icon. -->
     <EmbeddedResource Include="Assets\Icons\ParchmentLetter.png" LogicalName="RavenCouriers.ParchmentLetter.png" />
+    <!-- Owner-provided book icon. -->
+    <EmbeddedResource Include="Assets\Icons\book1.png" LogicalName="RavenCouriers.Book1.png" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" />

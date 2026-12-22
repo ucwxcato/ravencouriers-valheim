@@ -237,7 +237,7 @@ namespace RavenCouriers.Net
             Player player = Player.m_localPlayer;
             if (player == null) return;
 
-            bool success = TryReceiveDirect(player, flightId, itemPackage, out string reason);
+            bool success = TryReceiveDirect(player, flightId, itemPackage, out string reason, out bool isBook);
             if (ZRoutedRpc.instance != null)
             {
                 ZRoutedRpc.instance.InvokeRoutedRPC("RC_DirectDeliveryAck", flightId, success, reason);
@@ -245,14 +245,16 @@ namespace RavenCouriers.Net
 
             if (success)
             {
-                player.Message(MessageHud.MessageType.Center, "A raven delivered a letter to you.");
+                string noun = isBook ? "book" : "letter";
+                player.Message(MessageHud.MessageType.Center, $"A raven delivered a {noun} to you.");
                 ArrivalEffect.Spawn(player.transform.position + Vector3.up * 1.2f);
             }
         }
 
-        private static bool TryReceiveDirect(Player player, string flightId, ZPackage itemPackage, out string reason)
+        private static bool TryReceiveDirect(Player player, string flightId, ZPackage itemPackage, out string reason, out bool isBook)
         {
             reason = "";
+            isBook = false;
             LoadReceipts();
             if (DirectReceipts.Contains(flightId))
             {
@@ -265,9 +267,10 @@ namespace RavenCouriers.Net
             ItemDrop.ItemData item = temp.GetAllItems().Count > 0 ? temp.GetAllItems()[0] : null;
             if (item == null)
             {
-                reason = "the letter data was unreadable";
+                reason = "the mail data was unreadable";
                 return false;
             }
+            isBook = Items.BookItem.IsBook(item);
             if (!player.GetInventory().CanAddItem(item, 1))
             {
                 reason = "your inventory is full";

@@ -304,6 +304,11 @@ namespace RavenCouriers.Flight
                 message = "Seal the letter before sending it.";
                 return false;
             }
+            if (BookItem.IsBook(outboxItem) && !BookItem.CanSend(outboxItem))
+            {
+                message = "Bind the book before sending it.";
+                return false;
+            }
 
             bool recipientOnline = RavenNetwork.IsOnline(recipientId);
             ZDO box = CoopLocator.FindPrimaryBox(recipientId);
@@ -462,7 +467,8 @@ namespace RavenCouriers.Flight
 
             if (RavenNetwork.IsOnline(flight.RecipientId))
             {
-                RavenNetwork.NotifyPlayer(flight.RecipientId, "You received a letter in the mail.",
+                string noun = BookItem.IsBook(sourceItem.Item) ? "book" : "letter";
+                RavenNetwork.NotifyPlayer(flight.RecipientId, $"You received a {noun} in the mail.",
                     box.GetPosition() + Vector3.up * 1.2f, true);
             }
             KnownPlayerRegistry.SetBox(flight.RecipientId, box.m_uid);
@@ -606,8 +612,15 @@ namespace RavenCouriers.Flight
             return player != null ? player.transform.position + Vector3.up * 1.5f : fallback;
         }
 
-        private static string ItemName(ItemDrop.ItemData item) =>
-            Localization.instance != null ? Localization.instance.Localize(item.m_shared.m_name) : item.m_shared.m_name;
+        private static string ItemName(ItemDrop.ItemData item)
+        {
+            if (BookItem.IsBook(item))
+            {
+                string title = BookItem.GetTitle(item);
+                return string.IsNullOrWhiteSpace(title) ? "Book" : "Book: " + title;
+            }
+            return Localization.instance != null ? Localization.instance.Localize(item.m_shared.m_name) : item.m_shared.m_name;
+        }
 
         private static void RebuildFromWorld()
         {

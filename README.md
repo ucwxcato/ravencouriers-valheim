@@ -32,13 +32,21 @@ Each character can keep one coop. If you try to place another, the game stops yo
 
 Craft a **Letter** in your inventory with **1 wood and 1 feather**. No crafting station is needed.
 
-Right-click the letter to open the writing surface.
+Right-click the letter to unroll the courier scroll.
 
-Write up to **2,000 characters**, then choose **Seal letter**. Sealing adds your character's name and makes the letter read-only. It cannot be undone, so finish writing before you seal.
+Write up to **2,000 characters**, pick your **Wax** color and **Mark** emblem, then choose **Seal letter**. Sealing adds your character's name and makes the letter read-only. It cannot be undone, so finish writing before you seal.
 
 ![The Letter item and its description](https://raw.githubusercontent.com/ucwxcato/ravencouriers-valheim/main/src/RavenCouriers/Assets/images/letter-ingame.png)
 
 Sealed letters are read-only. An unsealed draft cannot be placed in the outbox.
+
+## Write and bind a book
+
+Craft a **Book** in your inventory with **2 leather scraps, 2 wood, and 1 resin**. No crafting station is needed.
+
+Right-click the book to open the leather-bound tome. You can title your book, write up to **20 pages** (1,200 characters per page), turn spreads with the tray buttons or arrow keys, and choose **Bind book** to sign and lock it for raven delivery.
+
+![Open leather-bound book editor](https://raw.githubusercontent.com/ucwxcato/ravencouriers-valheim/main/src/RavenCouriers/Assets/images/book1.png)
 
 ## Pin parchment to a wall (coming in 0.2.0)
 

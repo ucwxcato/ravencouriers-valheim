@@ -16,5 +16,6 @@
     <Compile Include="..\..\src\RavenCouriers\Flight\FlightHistoryLog.cs" Link="FlightHistoryLog.cs" />
     <Compile Include="..\..\src\RavenCouriers\Coop\CoopLayout.cs" Link="CoopLayout.cs" />
     <Compile Include="..\..\src\RavenCouriers\Items\WaxSealCatalog.cs" Link="WaxSealCatalog.cs" />
+    <Compile Include="..\..\src\RavenCouriers\Items\BookDocument.cs" Link="BookDocument.cs" />
   </ItemGroup>
 </Project>

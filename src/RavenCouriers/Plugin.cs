@@ -29,6 +29,7 @@ namespace RavenCouriers
         internal static ConfigEntry<bool> EnableCourierSounds;
         internal static ConfigEntry<bool> EnableUnreadRune;
         internal static ConfigEntry<int> HistoryMaxEntries;
+        internal static ConfigEntry<bool> RequireBoundBookToSend;
 
         private void Awake()
         {
@@ -37,9 +38,12 @@ namespace RavenCouriers
             new HarmonyLib.Harmony(Guid).PatchAll(System.Reflection.Assembly.GetExecutingAssembly());
             Jotunn.Managers.GUIManager.OnCustomGUIAvailable += Coop.CoopPanel.OnCustomGUIAvailable;
             Jotunn.Managers.GUIManager.OnCustomGUIAvailable += Items.LetterEditor.OnCustomGUIAvailable;
+            Jotunn.Managers.GUIManager.OnCustomGUIAvailable += Items.BookEditor.OnCustomGUIAvailable;
             Coop.CoopPiece.Register();
             Items.LetterItem.Register();
+            Items.BookItem.Register();
             Jotunn.Managers.CommandManager.Instance.AddConsoleCommand(new Items.RcLetterCommand());
+            Jotunn.Managers.CommandManager.Instance.AddConsoleCommand(new Items.RcBookCommand());
             var runtime = new UnityEngine.GameObject("RavenCouriersRuntime");
             UnityEngine.Object.DontDestroyOnLoad(runtime);
             runtime.AddComponent<Net.RavenRuntime>();
@@ -74,6 +78,11 @@ namespace RavenCouriers
             const string audio = "Audio";
             EnableCourierSounds = Config.Bind(audio, "EnableCourierSounds", true,
                 "Play raven take-off, arrival, and return sound effects locally.");
+
+            const string items = "Items";
+            RequireBoundBookToSend = Config.Bind(items, "RequireBoundBookToSend", true,
+                new ConfigDescription("Require RC_Book to be bound/signed before a raven can carry it.",
+                    null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
         }
 
         private ConfigEntry<float> Setting(string section, string key, float value, float min, float max, string description) =>
