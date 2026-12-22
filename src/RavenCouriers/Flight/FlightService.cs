@@ -679,7 +679,11 @@ namespace RavenCouriers.Flight
         private static void SetRavenAway(FlightRecord flight, bool away)
         {
             ZDO source = CoopLocator.FindCoop(flight.SourceCoop);
-            if (source != null) source.Set(RavenCoop.RavenAwayKey, away);
+            if (source != null)
+            {
+                source.SetOwner(ZDOMan.GetSessionID());
+                source.Set(RavenCoop.RavenAwayKey, away);
+            }
         }
 
         private static void Save()

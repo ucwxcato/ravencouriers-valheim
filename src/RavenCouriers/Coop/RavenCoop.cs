@@ -53,6 +53,12 @@ namespace RavenCouriers.Coop
             else if (!_perchedRaven.activeSelf)
             {
                 _perchedRaven.SetActive(true);
+                Animator animator = _perchedRaven.GetComponentInChildren<Animator>();
+                if (animator != null)
+                {
+                    animator.Rebind();
+                    animator.SetTrigger("teleportin");
+                }
             }
             else
             {

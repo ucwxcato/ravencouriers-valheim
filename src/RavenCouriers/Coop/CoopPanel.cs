@@ -6,6 +6,7 @@ using RavenCouriers.Items;
 using RavenCouriers.Net;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace RavenCouriers.Coop
@@ -384,9 +385,21 @@ namespace RavenCouriers.Coop
                 int sec = Math.Max(1, (int)Math.Ceiling(returnAt - now));
                 SetText(_flightText, $"In flight\nReturning home: {sec}s");
             }
+            else if (_coop != null && _coop.IsRavenHome)
+            {
+                _activeFlight = null;
+                SetText(_flightText, "In flight\nNothing in flight");
+                SetText(_nestText, "Raven\nHome on the coop");
+                UpdateSendButtonState();
+            }
             else
             {
                 SetText(_flightText, "In flight\nLanding on the coop...");
+                if (_coop != null)
+                {
+                    ZNetView view = _coop.GetComponent<ZNetView>();
+                    if (view != null && view.IsValid()) RavenNetwork.RequestCoopStatus(view.GetZDO().m_uid);
+                }
             }
         }
 
@@ -417,7 +430,7 @@ namespace RavenCouriers.Coop
                 return;
             }
 
-            Refresh($"Moved one {ItemName(item)} to the outbox.");
+            Refresh($"Moved one {ItemShortLabel(item)} to the outbox.");
         }
 
         private static void TakeFromInbox(ItemDrop.ItemData item)
@@ -446,7 +459,7 @@ namespace RavenCouriers.Coop
                 return;
             }
 
-            Refresh($"Took {ItemName(item)} from the inbox.");
+            Refresh($"Took {ItemShortLabel(item)} from the inbox.");
         }
 
         private static void ReturnFromOutbox(ItemDrop.ItemData item)
@@ -470,7 +483,7 @@ namespace RavenCouriers.Coop
                 return;
             }
 
-            Refresh($"Returned {ItemName(item)} to your inventory.");
+            Refresh($"Returned {ItemShortLabel(item)} to your inventory.");
         }
 
         internal static void OnRecipientsReceived(List<RecipientInfo> recipients)
@@ -734,6 +747,57 @@ namespace RavenCouriers.Coop
 
         private static string ItemName(ItemDrop.ItemData item) => Localization.instance.Localize(item.m_shared.m_name);
 
+        private static string FirstLineSnippet(string text, int maxChars)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return "";
+            string normalized = text.Replace('\r', ' ').Replace('\n', ' ').Trim();
+            while (normalized.Contains("  ")) normalized = normalized.Replace("  ", " ");
+            if (normalized.Length <= maxChars) return normalized;
+            return normalized.Substring(0, maxChars - 3).TrimEnd() + "...";
+        }
+
+        private static string ItemTileLabel(ItemDrop.ItemData item)
+        {
+            if (!LetterItem.IsLetter(item)) return ItemName(item);
+
+            string snippet = FirstLineSnippet(LetterItem.GetText(item), 12);
+            if (!string.IsNullOrEmpty(snippet)) return snippet;
+            return LetterItem.IsSealed(item) ? "Letter" : "Draft";
+        }
+
+        private static string ItemShortLabel(ItemDrop.ItemData item)
+        {
+            if (!LetterItem.IsLetter(item)) return ItemName(item);
+
+            string snippet = FirstLineSnippet(LetterItem.GetText(item), 24);
+            return string.IsNullOrEmpty(snippet) ? ItemName(item) : $"\"{snippet}\"";
+        }
+
+        internal static void ShowTileHover(ItemDrop.ItemData item)
+        {
+            if (!_open || item == null) return;
+            if (!LetterItem.IsLetter(item))
+            {
+                string count = item.m_stack > 1 ? $" (x{item.m_stack})" : "";
+                SetText(_statusText, ItemName(item) + count);
+                return;
+            }
+
+            string snippet = FirstLineSnippet(LetterItem.GetText(item), 56);
+            string body = string.IsNullOrEmpty(snippet) ? "(blank)" : $"\"{snippet}\"";
+            if (!LetterItem.IsSealed(item))
+            {
+                SetText(_statusText, $"Draft letter - {body} (seal before sending)");
+                return;
+            }
+
+            WaxSealColor color = WaxSealCatalog.GetColor(LetterItem.GetSealColorId(item));
+            WaxSealEmblem emblem = WaxSealCatalog.GetEmblem(LetterItem.GetSealEmblemId(item));
+            string signer = LetterItem.GetSigner(item);
+            string signedPart = string.IsNullOrEmpty(signer) ? "" : $", by {signer}";
+            SetText(_statusText, $"Letter [{color.DisplayName} / {emblem.DisplayName}{signedPart}] - {body}");
+        }
+
         private static void AddTile(RectTransform grid, int index, ItemDrop.ItemData item,
             UnityAction onClick, bool interactive)
         {
@@ -759,6 +823,8 @@ namespace RavenCouriers.Coop
             tile.name = "CoopTile_" + index;
             tile.transform.SetParent(grid, false);
             Place(tile.GetComponent<RectTransform>(), TopLeft, TopLeft, position, new Vector2(TileSize, TileSize));
+            CoopTileHover hover = tile.AddComponent<CoopTileHover>();
+            hover.Item = item;
 
             var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(Image));
             iconObject.transform.SetParent(tile.transform, false);
@@ -769,7 +835,7 @@ namespace RavenCouriers.Coop
             Place(iconObject.GetComponent<RectTransform>(), TopLeft, TopLeft,
                 new Vector2(12f, -7f), new Vector2(60f, 46f));
 
-            CreateText(GUIManager.Instance, "ItemName", ItemName(item), tile.transform,
+            CreateText(GUIManager.Instance, "ItemName", ItemTileLabel(item), tile.transform,
                 new Vector2(4f, -56f), new Vector2(76f, 25f), 13, BodyColor, TextAnchor.UpperCenter, false);
             if (item.m_stack > 1)
             {
@@ -911,6 +977,16 @@ namespace RavenCouriers.Coop
             text.raycastTarget = false;
             Place(text.rectTransform, TopLeft, TopLeft, position, size);
             return text;
+        }
+    }
+
+    internal sealed class CoopTileHover : MonoBehaviour, IPointerEnterHandler
+    {
+        internal ItemDrop.ItemData Item;
+
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            if (Item != null) CoopPanel.ShowTileHover(Item);
         }
     }
 
