@@ -8,7 +8,7 @@
 >
 > **Purpose:** Give players a Valheim version of Ravencrest Couriers: trained ravens carry items between player-named coops, so players can send supplies and messages across a server without meeting in person.
 >
-> **Authority:** This is the canonical implementation plan for the RavenCouriers plugin. It owns the plugin identity, coop/raven/mailbox behavior, delivery state, network rules, configuration, verification, and release steps. It does not own CatosDragons, the catosaur.xyz website (its own AGENTS.md governs it), or the Conan Exiles original.
+> **Authority:** This is the canonical implementation plan for the RavenCouriers plugin. It owns the plugin identity, coop/raven/mailbox behavior, delivery state, network rules, configuration, verification, and release steps. Related plans: [DOCS/devplan-v0.2.0.md](devplan-v0.2.0.md) owns the 0.2.0 feature expansion (unread coop rune, audio, countdown/history, wax seals, wall parchment, multi-page books). It does not own CatosDragons, the catosaur.xyz website (its own AGENTS.md governs it), or the Conan Exiles original.
 >
 > **Target:** A BepInEx 5 / Harmony / Jötunn Valheim plugin, server-authoritative, deployed first to the Gale test profile `C:\Users\magni\AppData\Roaming\com.kesomannen.gale\valheim\profiles\Raven Couriers test profile` (exists; contains BepInEx core and the Jötunn plugin). Valheim 1.0.31 (network version 42, from the running game's BepInEx log; Steam build 26948984 in the local manifest). Target framework: **netstandard2.1**.
 >
