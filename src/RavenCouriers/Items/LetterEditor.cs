@@ -21,6 +21,8 @@ namespace RavenCouriers.Items
         private const float PaperHeight = 612f;
         private const float BodyWidth = 668f;
         private const float BodyHeight = 400f;
+        private const float BodyFontSize = 40f;
+        private const float TitleFontSize = 56f;
 
         private static readonly Color InkColor = new Color32(48, 37, 26, 255);
         private static readonly Color MutedInkColor = new Color32(88, 67, 45, 255);
@@ -162,7 +164,7 @@ namespace RavenCouriers.Items
                     }
 
                     TMP_FontAsset font = TMP_FontAsset.CreateFontAsset(
-                        fontPath, 0, 48, 8, GlyphRenderMode.SDFAA, 1024, 1024);
+                        fontPath, 0, 64, 8, GlyphRenderMode.SDFAA, 1024, 1024);
                     if (font == null)
                     {
                         Plugin.Error("TextMeshPro could not create an Arabella font asset.");
@@ -221,7 +223,7 @@ namespace RavenCouriers.Items
             CreateLabel(gui, "LetterKicker", "RAVEN COURIER", paper.transform,
                 new Vector2(46f, -38f), 280f, 24f, gui.NorseBold, 16, MutedInkColor, TextAnchor.UpperLeft);
             CreateTMPLabel("LetterTitle", "A Letter", paper.transform,
-                new Vector2(42f, -66f), new Vector2(380f, 58f), 38, InkColor);
+                new Vector2(42f, -66f), new Vector2(380f, 58f), TitleFontSize, InkColor);
             CreateLabel(gui, "LetterHint", "By raven, across the lands", paper.transform,
                 new Vector2(500f, -77f), 212f, 24f, gui.AveriaSerif, 14, MutedInkColor, TextAnchor.UpperRight);
 
@@ -273,12 +275,12 @@ namespace RavenCouriers.Items
             _input.textComponent = text;
             _input.placeholder = placeholder;
             _input.fontAsset = _letterFont;
-            _input.pointSize = 24;
+            _input.pointSize = BodyFontSize;
             _input.lineType = TMP_InputField.LineType.MultiLineNewline;
             _input.characterLimit = LetterItem.MaxCharacters;
             _input.customCaretColor = true;
             _input.caretColor = InkColor;
-            _input.caretWidth = 2;
+            _input.caretWidth = 3;
             _input.selectionColor = new Color(0.48f, 0.34f, 0.18f, 0.32f);
             _input.onValueChanged.AddListener(OnTextChanged);
         }
@@ -295,7 +297,7 @@ namespace RavenCouriers.Items
 
             TextMeshProUGUI text = textObject.GetComponent<TextMeshProUGUI>();
             text.font = _letterFont;
-            text.fontSize = 24;
+            text.fontSize = BodyFontSize;
             text.color = color;
             text.alignment = TextAlignmentOptions.TopLeft;
             text.textWrappingMode = TextWrappingModes.Normal;
