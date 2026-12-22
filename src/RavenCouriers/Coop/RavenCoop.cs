@@ -9,9 +9,11 @@ namespace RavenCouriers.Coop
     {
         internal const string NameKey = "rc_name";
         internal const string RavenAwayKey = "rc_raven_away";
+        internal const string UnreadCountKey = "rc_unread_count";
         private const float PerchHeight = 2.30f;
 
         private GameObject _perchedRaven;
+        private CoopRuneIndicator _runeIndicator;
         private float _fallbackVisualAt;
 
         private void Start()
@@ -31,6 +33,8 @@ namespace RavenCouriers.Coop
         {
             ZNetView view = GetComponent<ZNetView>();
             if (view == null || !view.IsValid()) return;
+
+            UpdateUnreadRune(view);
 
             bool away = view.GetZDO().GetBool(RavenAwayKey, false);
             if (away)
@@ -58,6 +62,31 @@ namespace RavenCouriers.Coop
                     Destroy(_perchedRaven);
                     _perchedRaven = null;
                 }
+            }
+        }
+
+        internal int UnreadCount
+        {
+            get
+            {
+                ZNetView view = GetComponent<ZNetView>();
+                return view != null && view.IsValid() ? view.GetZDO().GetInt(UnreadCountKey, 0) : 0;
+            }
+        }
+
+        private void UpdateUnreadRune(ZNetView view)
+        {
+            if (ZNet.instance != null && ZNet.instance.IsDedicated()) return;
+
+            bool show = (Plugin.EnableUnreadRune == null || Plugin.EnableUnreadRune.Value)
+                && view.GetZDO().GetInt(UnreadCountKey, 0) > 0;
+            if (show && _runeIndicator == null)
+            {
+                _runeIndicator = gameObject.GetComponent<CoopRuneIndicator>() ?? gameObject.AddComponent<CoopRuneIndicator>();
+            }
+            if (_runeIndicator != null)
+            {
+                _runeIndicator.SetActive(show);
             }
         }
 

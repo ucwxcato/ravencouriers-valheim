@@ -23,9 +23,11 @@ namespace RavenCouriers.Coop
         [HarmonyPrefix]
         private static bool Prefix(Container __instance, ref string __result)
         {
-            if (__instance.GetComponent<RavenCoop>() == null) return true;
+            RavenCoop coop = __instance.GetComponent<RavenCoop>();
+            if (coop == null) return true;
 
-            __result = "Raven Coop";
+            int unread = coop.UnreadCount;
+            __result = unread > 0 ? $"Raven Coop (Unread: {unread})" : "Raven Coop";
             return false;
         }
     }

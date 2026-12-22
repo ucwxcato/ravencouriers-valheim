@@ -10,6 +10,7 @@ namespace RavenCouriers.Flight
         internal static void Spawn(Vector3 position)
         {
             if (position == Vector3.zero) return;
+            RavenAudio.PlayArrival(position);
             var root = new GameObject("RC_ArrivalEffect");
             root.transform.position = position;
 

@@ -40,6 +40,12 @@ Write up to **2,000 characters**, then choose **Seal letter**. Sealing adds your
 
 Sealed letters are read-only. An unsealed draft cannot be placed in the outbox.
 
+## Pin parchment to a wall (coming in 0.2.0)
+
+Open the hammer and choose **Wall Parchment** in the RavenCouriers category to pin notices flat onto wood or stone walls. Any traveler passing by can read a posted scroll, while warded build access protects who may write upon or lock it.
+
+![Wall Parchment notice scroll](https://raw.githubusercontent.com/ucwxcato/ravencouriers-valheim/main/src/RavenCouriers/Assets/images/wall-parchment.png)
+
 ## Send the raven
 
 1. Open your coop.
@@ -103,6 +109,7 @@ Settings are in `BepInEx/config/com.vhouseholds.ravencouriers.cfg`. Flight and c
 
 - **Original concept:** [Ravencrest Couriers](https://thraxerrrr.github.io/RavencrestCouriers/), a courier mod for Conan Exiles. RavenCouriers is the Valheim adaptation, with separate code and assets.
 - **Bird house model:** [Bird house](https://sketchfab.com/3d-models/bird-house-677ba8fe57cc4dc9aeab95b19eff7d18) by [moonomori](https://sketchfab.com/moonomori), licensed as **CC Attribution** on the model page. The model is unchanged and is scaled in game.
+- **Wall parchment model (0.2.0):** [Blender Burning Parchment And Procedural Flame](https://sketchfab.com/3d-models/blender-burning-parchment-and-procedural-flame-3b931cc669964e49a246ac958e49c23b) by [pizzabrian](https://sketchfab.com/pizzabrian), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/). Flame and smoke nodes were removed, leaving only the `Parchment_2` scroll, which was baked double-sided, scaled, and rotated for flat wall mounting.
 - **Arabella font:** Dieter Steffmann, under the 1001Fonts Free For Commercial Use License. The EULA is included beside the plugin as `Arabella-EULA.txt`.
 - **Raven:** Hugin's model and animator from Valheim are used at runtime. No Valheim model files are included in this package.
 - **Framework:** BepInEx and Jötunn.

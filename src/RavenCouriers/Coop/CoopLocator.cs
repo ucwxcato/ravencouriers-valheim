@@ -97,6 +97,27 @@ namespace RavenCouriers.Coop
             Zdo.Set(ZDOVars.s_items, package.GetArray());
         }
 
+        internal int CountItemsInRange(SlotRange range)
+        {
+            if (Inventory == null) return 0;
+            int count = 0;
+            for (int i = range.Start; i < range.End; i++)
+            {
+                if (ItemAt(i) != null) count++;
+            }
+            return count;
+        }
+
+        internal void SyncUnreadCount(int inboxSlots)
+        {
+            if (Zdo == null || Inventory == null) return;
+            int count = CountItemsInRange(CoopLayout.Inbox(inboxSlots));
+            if (Zdo.GetInt(RavenCoop.UnreadCountKey, -1) != count)
+            {
+                Zdo.Set(RavenCoop.UnreadCountKey, count);
+            }
+        }
+
         internal ItemDrop.ItemData ItemAt(int slotIndex)
         {
             Vector2i slot = SlotAt(slotIndex);

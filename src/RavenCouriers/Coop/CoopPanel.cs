@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Jotunn.Managers;
+using RavenCouriers.Flight;
 using RavenCouriers.Items;
 using RavenCouriers.Net;
 using UnityEngine;
@@ -52,6 +53,14 @@ namespace RavenCouriers.Coop
         private static int _inboxPage;
         private static RavenCoop _coop;
         private static bool _open;
+        private static bool _showingHistory;
+        private static Button _historyToggleButton;
+        private static Text _historyToggleLabel;
+        private static GameObject _historyRoot;
+        private static Text _historyBodyText;
+        private static readonly List<GameObject> MailViewObjects = new List<GameObject>();
+        private static ActiveFlightStatus _activeFlight;
+        private static List<FlightHistoryEntry> _history = new List<FlightHistoryEntry>();
         private static List<RecipientInfo> _recipients = new List<RecipientInfo>();
         private static List<RecipientInfo> _recipientChoices = new List<RecipientInfo>();
         private static int _recipientIndex = -1;
@@ -81,6 +90,14 @@ namespace RavenCouriers.Coop
             _outboxGrid = null;
             _inboxGrid = null;
             _coop = null;
+            _showingHistory = false;
+            _historyToggleButton = null;
+            _historyToggleLabel = null;
+            _historyRoot = null;
+            _historyBodyText = null;
+            MailViewObjects.Clear();
+            _activeFlight = null;
+            _history.Clear();
 
             GUIManager gui = GUIManager.Instance;
             if (gui == null || GUIManager.CustomGUIFront == null) return;
@@ -99,11 +116,16 @@ namespace RavenCouriers.Coop
             _coop = coop;
             _playerPage = 0;
             _inboxPage = 0;
+            _showingHistory = false;
+            _activeFlight = null;
             _recipientChoices.Clear();
             _recipientIndex = -1;
+            ApplyRightViewMode();
             Show();
             Refresh("Select an item to move one unit to the outbox.");
             RavenNetwork.RequestRecipients();
+            ZNetView view = coop != null ? coop.GetComponent<ZNetView>() : null;
+            if (view != null && view.IsValid()) RavenNetwork.RequestCoopStatus(view.GetZDO().m_uid);
         }
 
         internal static void Close()
@@ -139,6 +161,12 @@ namespace RavenCouriers.Coop
             _coopNameText = CreateText(gui, "CoopName", "", _panel.transform,
                 new Vector2(LeftX, -68f), new Vector2(680f, 28f), 19, BodyColor, TextAnchor.UpperLeft, false);
 
+            GameObject historyToggle = CreateButton(gui, "CoopHistoryToggle", "History",
+                new Vector2(686f, -28f), new Vector2(118f, 44f));
+            _historyToggleButton = historyToggle.GetComponent<Button>();
+            _historyToggleLabel = historyToggle.GetComponentInChildren<Text>();
+            _historyToggleButton.onClick.AddListener(ToggleHistoryView);
+
             GameObject closeButton = CreateButton(gui, "CoopClose", "Close",
                 new Vector2(816f, -28f), new Vector2(112f, 44f));
             closeButton.GetComponent<Button>().onClick.AddListener(Close);
@@ -156,21 +184,28 @@ namespace RavenCouriers.Coop
                 () => ChangePlayerPage(1));
 
             CreateSectionHeader(gui, "Outbox", "The first item is sent. Click an item to return it.",
-                RightX, -124f, 488f);
+                RightX, -124f, 488f, MailViewObjects);
             _outboxGrid = CreateGridRoot("CoopOutboxGrid", new Vector2(RightX, -184f));
+            MailViewObjects.Add(_outboxGrid.gameObject);
 
             CreateRecipientControls(gui);
             CreateNestAndFlight(gui);
 
             CreateSectionHeader(gui, "Inbox", "Click a delivered item to take it.",
-                RightX, -536f, 488f);
+                RightX, -536f, 488f, MailViewObjects);
             _inboxGrid = CreateGridRoot("CoopInboxGrid", new Vector2(RightX, -596f));
+            MailViewObjects.Add(_inboxGrid.gameObject);
             _inboxPrevButton = CreatePagingButton(gui, "CoopInboxPrev", "Previous", new Vector2(RightX, -788f), 112f,
                 () => ChangeInboxPage(-1));
+            MailViewObjects.Add(_inboxPrevButton.gameObject);
             _inboxPageLabel = CreateText(gui, "CoopInboxPageLabel", "", _panel.transform,
                 new Vector2(560f, -788f), new Vector2(248f, 44f), 16, BodyColor, TextAnchor.MiddleCenter, false);
+            MailViewObjects.Add(_inboxPageLabel.gameObject);
             _inboxNextButton = CreatePagingButton(gui, "CoopInboxNext", "Next", new Vector2(816f, -788f), 112f,
                 () => ChangeInboxPage(1));
+            MailViewObjects.Add(_inboxNextButton.gameObject);
+
+            BuildHistoryView(gui);
 
             _statusText = CreateText(gui, "CoopStatus", "", _panel.transform,
                 new Vector2(LeftX, -852f), new Vector2(PanelWidth - 64f, 28f), 16, BodyColor,
@@ -179,8 +214,9 @@ namespace RavenCouriers.Coop
 
         private static void CreateRecipientControls(GUIManager gui)
         {
-            CreateText(gui, "RecipientLabel", "Recipient", _panel.transform,
+            Text label = CreateText(gui, "RecipientLabel", "Recipient", _panel.transform,
                 new Vector2(RightX, -372f), new Vector2(320f, 20f), 16, AccentColor, TextAnchor.UpperLeft, false);
+            MailViewObjects.Add(label.gameObject);
 
             GameObject dropdown = gui.CreateDropDown(_panel.transform, TopLeft, TopLeft,
                 new Vector2(RightX, -396f), 16, 320f, 44f);
@@ -189,11 +225,13 @@ namespace RavenCouriers.Coop
             Place(dropdown.GetComponent<RectTransform>(), TopLeft, TopLeft,
                 new Vector2(RightX, -396f), new Vector2(320f, 44f));
             _recipientDropdown.onValueChanged.AddListener(OnRecipientChanged);
+            MailViewObjects.Add(dropdown);
 
             GameObject send = CreateButton(gui, "CoopSend", "Send one", new Vector2(RightX + 332f, -396f),
                 new Vector2(156f, 44f));
             _sendButton = send.GetComponent<Button>();
             _sendButton.onClick.AddListener(SendSelected);
+            MailViewObjects.Add(send);
         }
 
         private static void Show()
@@ -279,8 +317,18 @@ namespace RavenCouriers.Coop
 
             RefreshNest(coopInventory);
             RefreshFlight(ItemsIn(coopInventory, CoopLayout.Flight(inboxSlots)));
+            SyncUnreadCountZdo(inbox.Count);
             SetText(_statusText, message);
             UpdateSendButtonState();
+        }
+
+        private static void SyncUnreadCountZdo(int inboxCount)
+        {
+            if (_coop == null || _coop.UnreadCount == inboxCount) return;
+            ZNetView view = _coop.GetComponent<ZNetView>();
+            if (view == null || !view.IsValid()) return;
+            view.ClaimOwnership();
+            view.GetZDO().Set(RavenCoop.UnreadCountKey, inboxCount);
         }
 
         private static void RefreshNest(Inventory inventory)
@@ -291,6 +339,12 @@ namespace RavenCouriers.Coop
 
         private static void RefreshFlight(List<ItemDrop.ItemData> flight)
         {
+            if (_activeFlight != null && _activeFlight.HasFlight)
+            {
+                TickCountdown();
+                return;
+            }
+
             if (flight.Count == 0)
             {
                 SetText(_flightText, "In flight\nNothing in flight");
@@ -299,6 +353,41 @@ namespace RavenCouriers.Coop
 
             string label = flight.Count == 1 ? ItemName(flight[0]) : $"{ItemName(flight[0])} +{flight.Count - 1} more";
             SetText(_flightText, "In flight\n" + label);
+        }
+
+        internal static void TickCountdown()
+        {
+            if (!_open || _flightText == null) return;
+            if (_activeFlight == null || !_activeFlight.HasFlight || ZNet.instance == null)
+            {
+                if (_coop != null && _coop.IsRavenHome)
+                {
+                    SetText(_flightText, "In flight\nNothing in flight");
+                }
+                return;
+            }
+
+            double now = ZNet.instance.GetTimeSeconds();
+            double arrivalAt = _activeFlight.DepartedAt + _activeFlight.OutboundDuration;
+            double returnAt = arrivalAt + _activeFlight.ReturnDuration;
+            string target = string.IsNullOrWhiteSpace(_activeFlight.RecipientName)
+                ? "recipient"
+                : _activeFlight.RecipientName;
+
+            if (_activeFlight.Status == FlightStatus.Outbound && now < arrivalAt)
+            {
+                int sec = Math.Max(1, (int)Math.Ceiling(arrivalAt - now));
+                SetText(_flightText, $"In flight\nTo {target}: arriving in {sec}s");
+            }
+            else if (now < returnAt)
+            {
+                int sec = Math.Max(1, (int)Math.Ceiling(returnAt - now));
+                SetText(_flightText, $"In flight\nReturning home: {sec}s");
+            }
+            else
+            {
+                SetText(_flightText, "In flight\nLanding on the coop...");
+            }
         }
 
         private static void SendToOutbox(ItemDrop.ItemData item)
@@ -400,7 +489,81 @@ namespace RavenCouriers.Coop
             {
                 CoopPanelRuntime.RefreshSoon(0.6f, message);
                 RavenNetwork.RequestRecipients();
+                ZNetView view = _coop != null ? _coop.GetComponent<ZNetView>() : null;
+                if (view != null && view.IsValid()) RavenNetwork.RequestCoopStatus(view.GetZDO().m_uid);
             }
+        }
+
+        internal static void OnCoopStatusReceived(ActiveFlightStatus status, List<FlightHistoryEntry> history)
+        {
+            _activeFlight = status;
+            _history = history ?? new List<FlightHistoryEntry>();
+            if (!_open) return;
+
+            TickCountdown();
+            RefreshHistoryText();
+        }
+
+        private static void ToggleHistoryView()
+        {
+            _showingHistory = !_showingHistory;
+            ApplyRightViewMode();
+            if (_showingHistory)
+            {
+                ZNetView view = _coop != null ? _coop.GetComponent<ZNetView>() : null;
+                if (view != null && view.IsValid()) RavenNetwork.RequestCoopStatus(view.GetZDO().m_uid);
+            }
+        }
+
+        private static void ApplyRightViewMode()
+        {
+            foreach (GameObject go in MailViewObjects)
+            {
+                if (go != null) go.SetActive(!_showingHistory);
+            }
+            if (_historyRoot != null) _historyRoot.SetActive(_showingHistory);
+            if (_historyToggleLabel != null) _historyToggleLabel.text = _showingHistory ? "Mail" : "History";
+            if (_showingHistory) RefreshHistoryText();
+        }
+
+        private static void BuildHistoryView(GUIManager gui)
+        {
+            _historyRoot = CreateInset("CoopHistoryRoot", new Vector2(RightX, -124f), new Vector2(488f, 708f));
+            CreateText(gui, "HistoryHeader", "Delivery History", _historyRoot.transform,
+                new Vector2(16f, -14f), new Vector2(456f, 28f), 22, AccentColor, TextAnchor.UpperLeft, false);
+            CreateText(gui, "HistoryHint", "Recent mail sent or received by this character.", _historyRoot.transform,
+                new Vector2(16f, -44f), new Vector2(456f, 22f), 15, MutedColor, TextAnchor.UpperLeft, false);
+
+            _historyBodyText = CreateText(gui, "HistoryBody", "", _historyRoot.transform,
+                new Vector2(16f, -78f), new Vector2(456f, 614f), 15, BodyColor, TextAnchor.UpperLeft, false);
+            _historyRoot.SetActive(false);
+        }
+
+        private static void RefreshHistoryText()
+        {
+            if (_historyBodyText == null) return;
+            if (_history == null || _history.Count == 0)
+            {
+                _historyBodyText.text = "No deliveries recorded yet.";
+                return;
+            }
+
+            long localId = Player.m_localPlayer != null ? Player.m_localPlayer.GetPlayerID() : 0L;
+            var lines = new List<string>(_history.Count);
+            for (int i = 0; i < _history.Count; i++)
+            {
+                FlightHistoryEntry entry = _history[i];
+                bool isSender = entry.SenderId == localId;
+                string direction = isSender ? "Sent" : "Received";
+                string arrow = isSender ? "->" : "<-";
+                string other = isSender ? entry.RecipientName : entry.SenderName;
+                if (string.IsNullOrWhiteSpace(other)) other = "Unknown";
+
+                string detail = entry.Status;
+                if (!string.IsNullOrWhiteSpace(entry.Reason)) detail += ": " + entry.Reason;
+                lines.Add($"[{direction}] {entry.ItemName} {arrow} {other} ({detail})");
+            }
+            _historyBodyText.text = string.Join("\n", lines);
         }
 
         private static void RebuildRecipientDropdown()
@@ -635,10 +798,12 @@ namespace RavenCouriers.Coop
             GameObject nestBox = CreateInset("CoopNest", new Vector2(RightX, -456f), new Vector2(236f, 64f));
             _nestText = CreateText(gui, "NestText", "", nestBox.transform,
                 new Vector2(12f, -9f), new Vector2(212f, 48f), 16, BodyColor, TextAnchor.UpperLeft, false);
+            MailViewObjects.Add(nestBox);
 
             GameObject flightBox = CreateInset("CoopFlight", new Vector2(672f, -456f), new Vector2(256f, 64f));
             _flightText = CreateText(gui, "FlightText", "", flightBox.transform,
                 new Vector2(12f, -9f), new Vector2(232f, 48f), 16, BodyColor, TextAnchor.UpperLeft, false);
+            MailViewObjects.Add(flightBox);
         }
 
         private static GameObject CreateInset(string name, Vector2 position, Vector2 size)
@@ -651,12 +816,17 @@ namespace RavenCouriers.Coop
         }
 
         private static void CreateSectionHeader(GUIManager gui, string title, string helper,
-            float x, float y, float width)
+            float x, float y, float width, List<GameObject> track = null)
         {
-            CreateText(gui, title + "Header", title, _panel.transform,
+            Text header = CreateText(gui, title + "Header", title, _panel.transform,
                 new Vector2(x, y), new Vector2(width, 28f), 22, AccentColor, TextAnchor.UpperLeft, false);
-            CreateText(gui, title + "Hint", helper, _panel.transform,
+            Text hint = CreateText(gui, title + "Hint", helper, _panel.transform,
                 new Vector2(x, y - 30f), new Vector2(width, 22f), 15, MutedColor, TextAnchor.UpperLeft, false);
+            if (track != null)
+            {
+                track.Add(header.gameObject);
+                track.Add(hint.gameObject);
+            }
         }
 
         private static void CreateDivider(Vector2 position, Vector2 size)
@@ -749,6 +919,7 @@ namespace RavenCouriers.Coop
     {
         private static CoopPanelRuntime _instance;
         private float _nextRecipients;
+        private float _nextCountdown;
 
         private void Awake() => _instance = this;
 
@@ -770,6 +941,12 @@ namespace RavenCouriers.Coop
             {
                 CoopPanel.Close();
                 return;
+            }
+
+            if (Time.time >= _nextCountdown)
+            {
+                _nextCountdown = Time.time + 1f;
+                CoopPanel.TickCountdown();
             }
 
             if (Time.time >= _nextRecipients)

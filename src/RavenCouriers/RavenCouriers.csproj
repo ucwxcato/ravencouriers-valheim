@@ -18,6 +18,7 @@
   <ItemGroup>
     <!-- Unity AssetBundle built from unity/RavenCouriers-Valheim. Rebuild the plugin after every bundle change. -->
     <EmbeddedResource Include="Bundles\ravencouriers_birdhouse" LogicalName="ravencouriers_birdhouse" />
+    <EmbeddedResource Include="Bundles\ravencouriers_parchment" LogicalName="ravencouriers_parchment" />
     <!-- Owner-provided Arabella font and its 1001Fonts EULA. -->
     <EmbeddedResource Include="Assets\Fonts\arabella\Arabella.ttf" LogicalName="RavenCouriers.Arabella.ttf" />
     <EmbeddedResource Include="Assets\Fonts\arabella\1001fonts-arabella-eula.txt" LogicalName="RavenCouriers.Arabella-EULA.txt" />

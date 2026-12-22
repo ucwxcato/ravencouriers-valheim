@@ -192,6 +192,7 @@ namespace RavenCouriers.Flight
             Reset();
             _worldUid = worldUid;
             Load(FlightsPath(worldUid));
+            FlightHistoryStore.EnsureLoaded();
             RebuildFromWorld();
         }
 
@@ -200,6 +201,7 @@ namespace RavenCouriers.Flight
             Flights.Clear();
             _worldUid = 0L;
             _nextTick = 0f;
+            FlightHistoryStore.Reset();
         }
 
         internal static void Tick()
@@ -379,11 +381,23 @@ namespace RavenCouriers.Flight
 
         internal static bool HasActiveFlight(ZDOID sourceCoop)
         {
+            return ActiveFlightForCoop(sourceCoop) != null;
+        }
+
+        internal static FlightRecord ActiveFlightForCoop(ZDOID sourceCoop)
+        {
             foreach (FlightRecord flight in Flights)
             {
-                if (flight.SourceCoop == sourceCoop) return true;
+                if (flight.SourceCoop == sourceCoop) return flight;
             }
-            return false;
+            return null;
+        }
+
+        internal static string ActiveFlightItemName(FlightRecord flight)
+        {
+            if (flight == null) return "";
+            LocatedItem located = FindFlightItem(flight);
+            return located != null ? ItemName(located.Item) : "Mail";
         }
 
         private static void TryDeliver(FlightRecord flight, double now)
@@ -435,12 +449,16 @@ namespace RavenCouriers.Flight
                 return;
             }
             destination.Save();
+            destination.SyncUnreadCount(Plugin.InboxSlots.Value);
+
+            string deliveredItemName = ItemName(sourceItem.Item);
 
             // The receipt is now persisted in the destination. A restart between these saves
             // removes the source copy instead of delivering twice.
             RemoveSourceItem(sourceItem);
             flight.Status = FlightStatus.DeliveredReturning;
             Save();
+            RecordHistory(flight, deliveredItemName, "Delivered", "");
 
             if (RavenNetwork.IsOnline(flight.RecipientId))
             {
@@ -460,10 +478,12 @@ namespace RavenCouriers.Flight
             LocatedItem sourceItem = FindFlightItem(flight);
             if (success)
             {
+                string deliveredItemName = sourceItem != null ? ItemName(sourceItem.Item) : "Mail";
                 if (sourceItem != null) RemoveSourceItem(sourceItem);
                 else if (flight.Status == FlightStatus.Returning) return;
                 flight.Status = FlightStatus.DeliveredReturning;
                 Save();
+                RecordHistory(flight, deliveredItemName, "Delivered", "");
                 Plugin.Info($"Direct delivery {flight.Id} acknowledged by {senderId}.");
             }
             else if (flight.Status == FlightStatus.Outbound)
@@ -497,6 +517,7 @@ namespace RavenCouriers.Flight
         private static void ReturnToOutbox(FlightRecord flight)
         {
             LocatedItem located = FindFlightItem(flight);
+            string returnedItemName = located != null ? ItemName(located.Item) : "Mail";
             if (located != null)
             {
                 CoopInventoryAccess source = located.Access;
@@ -521,9 +542,22 @@ namespace RavenCouriers.Flight
 
             RavenNetwork.NotifyPlayer(flight.SenderId, "Your raven returned with the undelivered item.",
                 SourcePosition(flight), false);
+            RecordHistory(flight, returnedItemName, "Returned", flight.Reason ?? "");
             SetRavenAway(flight, false);
             Flights.Remove(flight);
             Save();
+        }
+
+        private static void RecordHistory(FlightRecord flight, string itemName, string status, string reason)
+        {
+            string senderName = KnownPlayerRegistry.TryGet(flight.SenderId, out KnownPlayer sender)
+                ? sender.CharacterName
+                : "Unknown";
+            string recipientName = KnownPlayerRegistry.TryGet(flight.RecipientId, out KnownPlayer recipient)
+                ? recipient.CharacterName
+                : "Unknown";
+            FlightHistoryStore.Record(flight.SenderId, senderName, flight.RecipientId, recipientName,
+                itemName, status, flight.Mode, reason);
         }
 
         private static void RemoveSourceItem(LocatedItem located)
@@ -582,6 +616,7 @@ namespace RavenCouriers.Flight
             {
                 coop.Set(RavenCoop.RavenAwayKey, false);
                 CoopInventoryAccess access = CoopInventoryAccess.Load(coop);
+                access.SyncUnreadCount(Plugin.InboxSlots.Value);
                 foreach (ItemDrop.ItemData item in access.Inventory.GetAllItems())
                 {
                     string receipt = FlightMetadata.ReceiptId(item);

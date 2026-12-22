@@ -27,6 +27,17 @@ namespace RavenCouriers.Net
         internal double CooldownSeconds;
     }
 
+    internal sealed class ActiveFlightStatus
+    {
+        internal bool HasFlight;
+        internal double DepartedAt;
+        internal double OutboundDuration;
+        internal double ReturnDuration;
+        internal FlightStatus Status;
+        internal string RecipientName = "";
+        internal string ItemName = "";
+    }
+
     internal static class RavenNetwork
     {
         private static ZRoutedRpc _registeredRpc;
@@ -48,6 +59,8 @@ namespace RavenCouriers.Net
             rpc.Register<string, bool, string>("RC_DirectDeliveryAck", OnDirectDeliveryAck);
             rpc.Register<string, Vector3, bool>("RC_DeliveryNotice", OnDeliveryNotice);
             rpc.Register<ZPackage>("RC_FlightVisual", OnFlightVisual);
+            rpc.Register<ZDOID>("RC_RequestCoopStatus", OnRequestCoopStatus);
+            rpc.Register<ZPackage>("RC_CoopStatus", OnCoopStatus);
             _registeredRpc = rpc;
             Plugin.Info("RavenCouriers routed RPCs registered.");
         }
@@ -55,6 +68,14 @@ namespace RavenCouriers.Net
         internal static void RequestRecipients()
         {
             if (ZRoutedRpc.instance != null) ZRoutedRpc.instance.InvokeRoutedRPC("RC_RequestRecipients");
+        }
+
+        internal static void RequestCoopStatus(ZDOID coop)
+        {
+            if (ZRoutedRpc.instance != null && !coop.IsNone())
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC("RC_RequestCoopStatus", coop);
+            }
         }
 
         internal static void RequestSend(ZDOID coop, long recipientId, int slotX, int slotY)
@@ -289,6 +310,85 @@ namespace RavenCouriers.Net
             double returnDuration = package.ReadDouble();
             long directRecipient = package.ReadLong();
             RavenVisual.Spawn(flightId, source, destination, departedAt, outbound, returnDuration, directRecipient);
+        }
+
+        private static void OnRequestCoopStatus(long senderPeerId, ZDOID coopId)
+        {
+            if (!RequireServer()) return;
+            long requesterId = PlayerIdForPeer(senderPeerId);
+
+            var package = new ZPackage();
+            FlightRecord active = FlightService.ActiveFlightForCoop(coopId);
+            if (active != null)
+            {
+                package.Write(true);
+                package.Write(active.DepartedAt);
+                package.Write(active.OutboundDuration);
+                package.Write(active.ReturnDuration);
+                package.Write((int)active.Status);
+                string recipientName = KnownPlayerRegistry.TryGet(active.RecipientId, out KnownPlayer r)
+                    ? r.CharacterName
+                    : "Unknown";
+                package.Write(recipientName);
+                package.Write(FlightService.ActiveFlightItemName(active));
+            }
+            else
+            {
+                package.Write(false);
+            }
+
+            int maxHistory = Plugin.HistoryMaxEntries != null ? Plugin.HistoryMaxEntries.Value : 20;
+            List<FlightHistoryEntry> entries = FlightHistoryStore.ForCharacter(requesterId, maxHistory);
+            package.Write(entries.Count);
+            foreach (FlightHistoryEntry entry in entries)
+            {
+                package.Write(entry.TimestampUtcTicks);
+                package.Write(entry.SenderId);
+                package.Write(entry.SenderName ?? "");
+                package.Write(entry.RecipientId);
+                package.Write(entry.RecipientName ?? "");
+                package.Write(entry.ItemName ?? "");
+                package.Write(entry.Status ?? "");
+                package.Write(entry.Mode ?? "");
+                package.Write(entry.Reason ?? "");
+            }
+
+            ZRoutedRpc.instance.InvokeRoutedRPC(senderPeerId, "RC_CoopStatus", package);
+        }
+
+        private static void OnCoopStatus(long senderPeerId, ZPackage package)
+        {
+            var status = new ActiveFlightStatus();
+            status.HasFlight = package.ReadBool();
+            if (status.HasFlight)
+            {
+                status.DepartedAt = package.ReadDouble();
+                status.OutboundDuration = package.ReadDouble();
+                status.ReturnDuration = package.ReadDouble();
+                status.Status = (FlightStatus)package.ReadInt();
+                status.RecipientName = package.ReadString();
+                status.ItemName = package.ReadString();
+            }
+
+            int count = package.ReadInt();
+            var history = new List<FlightHistoryEntry>(count);
+            for (int i = 0; i < count; i++)
+            {
+                history.Add(new FlightHistoryEntry
+                {
+                    TimestampUtcTicks = package.ReadLong(),
+                    SenderId = package.ReadLong(),
+                    SenderName = package.ReadString(),
+                    RecipientId = package.ReadLong(),
+                    RecipientName = package.ReadString(),
+                    ItemName = package.ReadString(),
+                    Status = package.ReadString(),
+                    Mode = package.ReadString(),
+                    Reason = package.ReadString()
+                });
+            }
+
+            CoopPanel.OnCoopStatusReceived(status, history);
         }
 
         private static bool RequireServer() => ZNet.instance != null && ZNet.instance.IsServer();

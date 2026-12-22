@@ -1,12 +1,7 @@
-using System;
-using System.IO;
-using System.Reflection;
 using HarmonyLib;
 using Jotunn.Managers;
 using TMPro;
 using UnityEngine;
-using UnityEngine.TextCore;
-using UnityEngine.TextCore.LowLevel;
 using UnityEngine.UI;
 
 namespace RavenCouriers.Items
@@ -42,10 +37,13 @@ namespace RavenCouriers.Items
         private static bool _previousCursorVisible;
         private static TMP_FontAsset _letterFont;
         private static Sprite _paperSprite;
-        private static Sprite _sealSprite;
         private static GameObject _sealButton;
         private static GameObject _sealObject;
+        private static GameObject _colorPickerButton;
+        private static GameObject _emblemPickerButton;
         private static Text _sealButtonLabel;
+        private static Text _colorPickerLabel;
+        private static Text _emblemPickerLabel;
         private static Text _sealStatus;
         private static TextMeshProUGUI _signatureText;
         private static bool _sealConfirmPending;
@@ -64,7 +62,11 @@ namespace RavenCouriers.Items
             _sourceInventory = null;
             _sealButton = null;
             _sealObject = null;
+            _colorPickerButton = null;
+            _emblemPickerButton = null;
             _sealButtonLabel = null;
+            _colorPickerLabel = null;
+            _emblemPickerLabel = null;
             _sealStatus = null;
             _signatureText = null;
             _sealConfirmPending = false;
@@ -144,63 +146,8 @@ namespace RavenCouriers.Items
 
         private static void EnsureAssets()
         {
-            if (_letterFont == null)
-            {
-                _letterFont = LoadArabella();
-                if (_letterFont == null)
-                {
-                    _letterFont = GUIManager.Instance.TMP_AveriaSansLibre;
-                    Plugin.Error("Arabella could not be loaded; using Valheim's text font for this session.");
-                }
-            }
-
-            if (_paperSprite == null) _paperSprite = CreatePaperSprite();
-            if (_sealSprite == null) _sealSprite = CreateSealSprite();
-        }
-
-        private static TMP_FontAsset LoadArabella()
-        {
-            const string resourceName = "RavenCouriers.Arabella.ttf";
-            try
-            {
-                using (Stream resource = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
-                {
-                    if (resource == null)
-                    {
-                        Plugin.Error("Embedded Arabella font resource is missing.");
-                        return null;
-                    }
-
-                    string directory = Path.Combine(Application.temporaryCachePath, "RavenCouriers");
-                    Directory.CreateDirectory(directory);
-                    string fontPath = Path.Combine(directory, "Arabella.ttf");
-                    if (!File.Exists(fontPath) || new FileInfo(fontPath).Length != resource.Length)
-                    {
-                        using (FileStream output = File.Create(fontPath))
-                        {
-                            resource.CopyTo(output);
-                        }
-                    }
-
-                    TMP_FontAsset font = TMP_FontAsset.CreateFontAsset(
-                        fontPath, 0, 64, 8, GlyphRenderMode.SDFAA, 1024, 1024);
-                    if (font == null)
-                    {
-                        Plugin.Error("TextMeshPro could not create an Arabella font asset.");
-                        return null;
-                    }
-
-                    font.name = "Arabella Letter";
-                    font.hideFlags = HideFlags.HideAndDontSave;
-                    Plugin.Info("Arabella letter font loaded directly from the embedded TTF.");
-                    return font;
-                }
-            }
-            catch (Exception ex)
-            {
-                Plugin.Error("Arabella font load failed: " + ex);
-                return null;
-            }
+            if (_letterFont == null) _letterFont = ParchmentFontProvider.GetLetterFont();
+            if (_paperSprite == null) _paperSprite = ParchmentFontProvider.GetPaperSprite();
         }
 
         private static void Build()
@@ -254,6 +201,34 @@ namespace RavenCouriers.Items
             _signatureText.overflowMode = TextOverflowModes.Ellipsis;
 
             _sealObject = CreateSeal(paper.transform, new Vector2(674f, -506f));
+
+            _colorPickerButton = gui.CreateButton("Wax: Crimson", paper.transform, TopLeft, TopLeft,
+                new Vector2(400f, -514f), 124f, 34f);
+            _colorPickerButton.name = "RavenCouriersWaxColorPicker";
+            _colorPickerButton.transform.SetParent(paper.transform, false);
+            SetRect(_colorPickerButton.GetComponent<RectTransform>(), TopLeft, TopLeft, TopLeft,
+                new Vector2(400f, -514f), new Vector2(124f, 34f));
+            Button colorButton = _colorPickerButton.GetComponent<Button>();
+            if (colorButton != null)
+            {
+                gui.ApplyButtonStyle(colorButton, 13);
+                colorButton.onClick.AddListener(CycleSealColor);
+            }
+            _colorPickerLabel = _colorPickerButton.GetComponentInChildren<Text>();
+
+            _emblemPickerButton = gui.CreateButton("Mark: RC", paper.transform, TopLeft, TopLeft,
+                new Vector2(532f, -514f), 124f, 34f);
+            _emblemPickerButton.name = "RavenCouriersWaxEmblemPicker";
+            _emblemPickerButton.transform.SetParent(paper.transform, false);
+            SetRect(_emblemPickerButton.GetComponent<RectTransform>(), TopLeft, TopLeft, TopLeft,
+                new Vector2(532f, -514f), new Vector2(124f, 34f));
+            Button emblemButton = _emblemPickerButton.GetComponent<Button>();
+            if (emblemButton != null)
+            {
+                gui.ApplyButtonStyle(emblemButton, 13);
+                emblemButton.onClick.AddListener(CycleSealEmblem);
+            }
+            _emblemPickerLabel = _emblemPickerButton.GetComponentInChildren<Text>();
 
             _sealButton = gui.CreateButton("Seal letter", paper.transform, TopLeft, TopLeft,
                 new Vector2(442f, -566f), 160f, 36f);
@@ -415,17 +390,48 @@ namespace RavenCouriers.Items
             RefreshSealState();
         }
 
+        private static void CycleSealColor()
+        {
+            if (_item == null || _readOnly || LetterItem.IsSealed(_item)) return;
+            string next = WaxSealCatalog.NextColorId(LetterItem.GetSealColorId(_item));
+            LetterItem.SetSealColorId(_item, next);
+            RefreshSealState();
+        }
+
+        private static void CycleSealEmblem()
+        {
+            if (_item == null || _readOnly || LetterItem.IsSealed(_item)) return;
+            string next = WaxSealCatalog.NextEmblemId(LetterItem.GetSealEmblemId(_item));
+            LetterItem.SetSealEmblemId(_item, next);
+            RefreshSealState();
+        }
+
         private static void RefreshSealState()
         {
             bool sealedLetter = _item != null && LetterItem.IsSealed(_item);
             bool canSeal = _item != null && !_readOnly && !sealedLetter;
 
             if (_sealButton != null) _sealButton.SetActive(canSeal);
+            if (_colorPickerButton != null) _colorPickerButton.SetActive(canSeal);
+            if (_emblemPickerButton != null) _emblemPickerButton.SetActive(canSeal);
             if (_sealButtonLabel != null)
             {
                 _sealButtonLabel.text = _sealConfirmPending ? "Confirm seal" : "Seal letter";
             }
-            if (_sealObject != null) _sealObject.SetActive(sealedLetter);
+
+            string colorId = _item != null ? LetterItem.GetSealColorId(_item) : WaxSealCatalog.DefaultColorId;
+            string emblemId = _item != null ? LetterItem.GetSealEmblemId(_item) : WaxSealCatalog.DefaultEmblemId;
+            WaxSealColor waxColor = WaxSealCatalog.GetColor(colorId);
+            WaxSealEmblem waxEmblem = WaxSealCatalog.GetEmblem(emblemId);
+
+            if (_colorPickerLabel != null) _colorPickerLabel.text = "Wax: " + waxColor.DisplayName;
+            if (_emblemPickerLabel != null) _emblemPickerLabel.text = "Mark: " + waxEmblem.DisplayName;
+
+            if (_sealObject != null)
+            {
+                _sealObject.SetActive(sealedLetter || canSeal);
+                ParchmentFontProvider.UpdateSealObject(_sealObject, colorId, emblemId);
+            }
             if (_signatureText != null)
             {
                 _signatureText.text = sealedLetter ? LetterItem.SignatureLine(_item) : "";
@@ -434,7 +440,7 @@ namespace RavenCouriers.Items
             if (sealedLetter) SetText(_sealStatus, "");
             else if (_sealConfirmPending) SetText(_sealStatus, "Sealing signs your name and cannot be undone.");
             else if (_readOnly) SetText(_sealStatus, "");
-            else SetText(_sealStatus, "Draft. Seal before sending.");
+            else SetText(_sealStatus, "Draft. Choose wax and seal before sending.");
         }
 
         private static void SetText(Text target, string value)
@@ -478,25 +484,12 @@ namespace RavenCouriers.Items
 
         private static GameObject CreateSeal(Transform parent, Vector2 position)
         {
-            var seal = new GameObject("LetterWaxSeal", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            seal.transform.SetParent(parent, false);
-            SetRect(seal.GetComponent<RectTransform>(), TopLeft, TopLeft, TopLeft, position, new Vector2(54f, 54f));
-            Image image = seal.GetComponent<Image>();
-            image.sprite = _sealSprite;
-            image.color = Color.white;
-            image.raycastTarget = false;
-
-            GameObject markObject = new GameObject("SealMark", typeof(RectTransform), typeof(Text));
-            markObject.transform.SetParent(seal.transform, false);
-            SetRect(markObject.GetComponent<RectTransform>(), Center, Center, Center, Vector2.zero, new Vector2(54f, 54f));
-            Text mark = markObject.GetComponent<Text>();
-            mark.font = GUIManager.Instance.NorseBold;
-            mark.fontSize = 19;
-            mark.color = new Color32(232, 198, 150, 255);
-            mark.alignment = TextAnchor.MiddleCenter;
-            mark.text = "RC";
-            mark.raycastTarget = false;
-            return seal;
+            return ParchmentFontProvider.CreateSealObject(
+                parent,
+                position,
+                ParchmentFontProvider.DefaultWaxColor,
+                "RC",
+                ParchmentFontProvider.DefaultMarkColor);
         }
 
         private static void SetRect(RectTransform rect, Vector2 anchor, Vector2 pivot, Vector2 positionAnchor,
@@ -507,88 +500,6 @@ namespace RavenCouriers.Items
             rect.pivot = pivot;
             rect.anchoredPosition = position;
             rect.sizeDelta = size;
-        }
-
-        private static Sprite CreatePaperSprite()
-        {
-            const int size = 256;
-            var pixels = new Color32[size * size];
-            var random = new System.Random(7319);
-            var baseColor = new Color32(226, 207, 162, 255);
-
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float edgeDistance = Mathf.Min(Mathf.Min(x, size - 1 - x), Mathf.Min(y, size - 1 - y));
-                    float edgeShade = edgeDistance < 8f ? (8f - edgeDistance) * 3.2f : 0f;
-                    float fibre = ((x * 13 + y * 7) % 29 == 0) ? -5f : 0f;
-                    int noise = random.Next(-5, 6);
-                    int shade = Mathf.RoundToInt(edgeShade + fibre + noise);
-                    pixels[y * size + x] = new Color32(
-                        ClampByte(baseColor.r - shade),
-                        ClampByte(baseColor.g - shade),
-                        ClampByte(baseColor.b - shade),
-                        255);
-                }
-            }
-
-            return SpriteFromPixels(pixels, size, "RavenCouriersLetterPaper");
-        }
-
-        private static Sprite CreateSealSprite()
-        {
-            const int size = 64;
-            var pixels = new Color32[size * size];
-            var random = new System.Random(931);
-            var wax = new Color32(126, 45, 36, 255);
-            var dark = new Color32(78, 27, 23, 255);
-            var highlight = new Color32(156, 65, 48, 255);
-
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = x - 31.5f;
-                    float dy = y - 31.5f;
-                    float distance = Mathf.Sqrt(dx * dx + dy * dy);
-                    float ragged = 27f + random.Next(-2, 3);
-                    if (distance > ragged)
-                    {
-                        pixels[y * size + x] = new Color32(0, 0, 0, 0);
-                        continue;
-                    }
-
-                    if (distance > 23f) pixels[y * size + x] = dark;
-                    else if (dx + dy < -14f) pixels[y * size + x] = highlight;
-                    else pixels[y * size + x] = wax;
-                }
-            }
-
-            return SpriteFromPixels(pixels, size, "RavenCouriersWaxSeal");
-        }
-
-        private static Sprite SpriteFromPixels(Color32[] pixels, int size, string name)
-        {
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = name,
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp,
-                hideFlags = HideFlags.HideAndDontSave
-            };
-            texture.SetPixels32(pixels);
-            texture.Apply(false, true);
-
-            Sprite sprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-            sprite.name = name;
-            sprite.hideFlags = HideFlags.HideAndDontSave;
-            return sprite;
-        }
-
-        private static byte ClampByte(int value)
-        {
-            return (byte)Mathf.Clamp(value, 0, 255);
         }
     }
 
@@ -616,7 +527,11 @@ namespace RavenCouriers.Items
     {
         private static void Postfix(TMP_InputField __instance, Mesh vbo)
         {
-            if (!LetterEditor.IsLetterInput(__instance)) return;
+            if (!LetterEditor.IsLetterInput(__instance)
+                && !ParchmentFontProvider.IsArabellaFont(__instance.textComponent?.font))
+            {
+                return;
+            }
             if (__instance.selectionAnchorPosition != __instance.selectionFocusPosition) return;
             if (vbo == null || vbo.vertexCount != 4) return;
 

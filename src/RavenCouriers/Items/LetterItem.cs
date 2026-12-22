@@ -18,6 +18,8 @@ namespace RavenCouriers.Items
         internal const string TextKey = "rc_letter_text";
         internal const string SealedKey = "rc_letter_sealed";
         internal const string SignerKey = "rc_letter_signer";
+        internal const string SealColorKey = "rc_letter_seal_color";
+        internal const string SealEmblemKey = "rc_letter_seal_emblem";
         internal const int MaxCharacters = 2000;
 
         private const string BasePrefabName = "Feathers";
@@ -115,15 +117,58 @@ namespace RavenCouriers.Items
                 && sealedValue == "1";
         }
 
-        // Sealing is one-way: it records the signer and locks the letter in the same custom-data copy.
-        internal static bool Seal(ItemDrop.ItemData item, string signerName)
+        internal static string GetSealColorId(ItemDrop.ItemData item)
+        {
+            if (item?.m_customData != null && item.m_customData.TryGetValue(SealColorKey, out string colorId))
+            {
+                return WaxSealCatalog.NormalizeColorId(colorId);
+            }
+            return WaxSealCatalog.DefaultColorId;
+        }
+
+        internal static void SetSealColorId(ItemDrop.ItemData item, string colorId)
+        {
+            if (item == null || IsSealed(item)) return;
+            var customData = item.m_customData != null
+                ? new Dictionary<string, string>(item.m_customData)
+                : new Dictionary<string, string>();
+            customData[SealColorKey] = WaxSealCatalog.NormalizeColorId(colorId);
+            item.m_customData = customData;
+        }
+
+        internal static string GetSealEmblemId(ItemDrop.ItemData item)
+        {
+            if (item?.m_customData != null && item.m_customData.TryGetValue(SealEmblemKey, out string emblemId))
+            {
+                return WaxSealCatalog.NormalizeEmblemId(emblemId);
+            }
+            return WaxSealCatalog.DefaultEmblemId;
+        }
+
+        internal static void SetSealEmblemId(ItemDrop.ItemData item, string emblemId)
+        {
+            if (item == null || IsSealed(item)) return;
+            var customData = item.m_customData != null
+                ? new Dictionary<string, string>(item.m_customData)
+                : new Dictionary<string, string>();
+            customData[SealEmblemKey] = WaxSealCatalog.NormalizeEmblemId(emblemId);
+            item.m_customData = customData;
+        }
+
+        // Sealing is one-way: it records the signer, wax color, emblem, and locks the letter in one custom-data copy.
+        internal static bool Seal(ItemDrop.ItemData item, string signerName, string colorId = null, string emblemId = null)
         {
             if (item == null || IsSealed(item) || string.IsNullOrWhiteSpace(signerName)) return false;
+
+            string resolvedColor = WaxSealCatalog.NormalizeColorId(colorId ?? GetSealColorId(item));
+            string resolvedEmblem = WaxSealCatalog.NormalizeEmblemId(emblemId ?? GetSealEmblemId(item));
 
             var customData = item.m_customData != null
                 ? new Dictionary<string, string>(item.m_customData)
                 : new Dictionary<string, string>();
             customData[SignerKey] = signerName.Trim();
+            customData[SealColorKey] = resolvedColor;
+            customData[SealEmblemKey] = resolvedEmblem;
             customData[SealedKey] = "1";
             item.m_customData = customData;
             return true;

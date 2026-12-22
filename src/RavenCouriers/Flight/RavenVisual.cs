@@ -212,6 +212,7 @@ namespace RavenCouriers.Flight
         private long _directRecipient;
         private RavenModelInfo _model;
         private float _phase;
+        private bool _returnSoundPlayed;
 
         internal static void Spawn(string flightId, Vector3 source, Vector3 destination,
             double departedAt, double outboundDuration, double returnDuration, long directRecipient)
@@ -227,6 +228,10 @@ namespace RavenCouriers.Flight
             visual._directRecipient = directRecipient;
             root.transform.position = source;
             visual.Build();
+            if (ZNet.instance == null || ZNet.instance.GetTimeSeconds() - departedAt < 2d)
+            {
+                RavenAudio.PlayLaunch(source);
+            }
         }
 
         private void Build()
@@ -246,6 +251,11 @@ namespace RavenCouriers.Flight
 
             double now = ZNet.instance.GetTimeSeconds();
             double returnAt = _departedAt + _outboundDuration + _returnDuration;
+            if (!_returnSoundPlayed && now >= returnAt)
+            {
+                _returnSoundPlayed = true;
+                RavenAudio.PlayReturn(_source);
+            }
             if (now > returnAt + 2d)
             {
                 Destroy(gameObject);

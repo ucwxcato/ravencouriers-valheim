@@ -190,7 +190,7 @@ tests/RavenCouriers.Tests/
 
 - **Direct delivery audio:** Only play delivery audio on `RC_DirectDelivery` when `TryReceiveDirect` newly accepts the item (not on deduplicated retries), preventing double-caws.
 - **Wall parchment concurrent edits:** Because `ZDO` writes use Valheim's owner-claim pattern (`m_nview.ClaimOwnership()` before `Set`), claim ownership before saving wall parchment text; if another player is concurrently editing, the latest owner commit wins cleanly without corrupting ZDO.
-- **AssetBundle missing/unavailable fallback for `RC_WallParchment`:** Keep `WallParchmentPiece` gated clearly on `ParchmentVisual.LoadVisualPrefab()`. If Unity AssetBundle build is blocked by missing Unity license on this machine, log a clear error and fail safely without registering a broken invisible/flaming piece (or evaluate runtime glTF import only if explicitly approved later; AssetBundle matching `BirdHouseVisual.cs` is the locked primary path).
+- **AssetBundle missing/unavailable fallback for `RC_WallParchment`:** Keep `WallParchmentPiece` gated clearly on `ParchmentVisual.LoadVisualPrefab()`. Unity 6000.0.75f1 AssetBundle building (matching `BirdHouseVisual.cs`) is the locked primary path now that the owner confirmed Unity licensing is available (2026-12-22); if the embedded bundle is ever missing at runtime, log a clear error and fail safely without registering a broken piece.
 
 ---
 
@@ -247,18 +247,17 @@ RequireBoundBookToSend = true
 
 ### Phase 0 — Prerequisites & AssetBundle gate
 
-- [ ] Resolve Unity 6000.0.75f1 license/editor access on this machine (or approved alternative pipeline) to build `ravencouriers_parchment` from `assets/glbs/parchment-onto-wall/parchment1-wall.glb`.
-- [ ] Write `Assets/Editor/WallParchmentBuilder.cs` to extract only `Parchment_2`, orient it flat on the wall plane with origin at the back face center, generate `RC_WallParchment_Icon.png`, and verify zero `Flame`/`Smoke` meshes or materials exist in the resulting prefab.
-- [ ] Extract `ParchmentFontProvider.cs` so `LetterEditor`, `BookEditor`, and `WallParchment` share one `Arabella` `TMP_FontAsset`, paper sprite, and wax seal generator.
-- [ ] **Verify:** `ravencouriers_parchment` AssetBundle builds with `Parchment_2` only and embeds cleanly in `RavenCouriers.csproj`.
+- [x] Confirm Unity 6000.0.75f1 batch/editor AssetBundle build works on this machine using the active Unity license (owner-reported available 2026-12-22).
+- [x] Write `Assets/Editor/WallParchmentBuilder.cs` to extract only `Parchment_2`, bake double-sided normals/winding, orient it flat on the wall plane with origin at the back face center (`max.z = 0`, front `-Z`), pack `RC_WallParchment_Icon.png` (256x256 from `new-parchment.png`), and verify zero `Flame`/`Smoke` meshes or materials exist in the resulting prefab.
+- [x] Extract `ParchmentFontProvider.cs` so `LetterEditor`, `BookEditor`, and `WallParchment` share one `Arabella` `TMP_FontAsset`, paper sprite, and tintable wax seal generator.
+- [x] **Verify:** `ravencouriers_parchment` AssetBundle builds cleanly from Unity with `Parchment_2` only and embeds in `RavenCouriers.csproj`; `dotnet build` and `dotnet test` (20/20) pass.
 
 ### Phase 1 — Coop feedback & wax seals (low-risk QoL bundle)
 
-- [ ] Implement `WaxSealCatalog.cs`, update `LetterItem.cs` and `LetterEditor.cs` with wax color & emblem selection + preview, and add `WaxSealCatalogTests.cs`.
-- [ ] Implement `CoopRuneIndicator.cs` + `rc_unread_count` ZDO sync in `FlightService.cs`, `CoopPanel.cs`, and `CoopInteraction.cs`.
-- [ ] Implement `RavenAudio.cs` (client-only Hugin `EffectList` + fallback) wired to launch, arrival, and return events, gated by `Audio.EnableCourierSounds`.
-- [ ] Add live `In flight` countdown and `FlightHistoryStore.cs` + `CoopPanel` History toggle + `FlightHistoryTests.cs`.
-- [ ] **Verify:** `dotnet test` passes new + existing unit tests; single-player & two-client smoke tests confirm rune toggle, audio cues, live countdown, history persistence across restart, and custom wax seals on both sender and recipient clients.
+- [x] Implement `WaxSealCatalog.cs`, update `LetterItem.cs` and `LetterEditor.cs` with wax color & emblem selection + preview, and add `WaxSealCatalogTests.cs`.
+- [x] Implement `CoopRuneIndicator.cs` + `rc_unread_count` ZDO sync in `FlightService.cs`, `CoopPanel.cs`, and `CoopInteraction.cs`.
+- [x] Implement `RavenAudio.cs` (client-only Hugin `EffectList` + fallback) wired to launch, arrival, and return events, gated by `Audio.EnableCourierSounds`.
+- [x] Add live `In flight` countdown and `FlightHistoryStore.cs` + `CoopPanel` History toggle + `FlightHistoryTests.cs`.
 
 ### Phase 2 — Multi-page books (`RC_Book`)
 

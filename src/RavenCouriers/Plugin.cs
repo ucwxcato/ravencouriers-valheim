@@ -26,6 +26,9 @@ namespace RavenCouriers
         internal static ConfigEntry<int> InboxSlots;
         internal static ConfigEntry<int> SendCooldownSeconds;
         internal static ConfigEntry<bool> AllowSelfSend;
+        internal static ConfigEntry<bool> EnableCourierSounds;
+        internal static ConfigEntry<bool> EnableUnreadRune;
+        internal static ConfigEntry<int> HistoryMaxEntries;
 
         private void Awake()
         {
@@ -63,6 +66,14 @@ namespace RavenCouriers
             AllowSelfSend = Config.Bind(coop, "AllowSelfSend", false,
                 new ConfigDescription("Allow a coop to send to itself. Off in the MVP.",
                     null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
+            EnableUnreadRune = Config.Bind(coop, "EnableUnreadRune", true,
+                "Show the glowing unread rune on coops with items in their inbox.");
+            HistoryMaxEntries = SettingInt(coop, "HistoryMaxEntries", 20, 5, 50,
+                "Max history entries returned per character when opening a coop panel.");
+
+            const string audio = "Audio";
+            EnableCourierSounds = Config.Bind(audio, "EnableCourierSounds", true,
+                "Play raven take-off, arrival, and return sound effects locally.");
         }
 
         private ConfigEntry<float> Setting(string section, string key, float value, float min, float max, string description) =>
