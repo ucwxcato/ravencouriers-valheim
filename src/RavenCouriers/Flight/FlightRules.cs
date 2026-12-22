@@ -53,6 +53,15 @@ namespace RavenCouriers.Flight
             return departedAt + 2 * durationSec;
         }
 
+        // Two-speed flight: item reaches the recipient after outboundSec, and the raven
+        // is home after outboundSec + returnSec.
+        public static double ReturnTime(double departedAt, double outboundSec, double returnSec)
+        {
+            ValidateDuration(outboundSec);
+            ValidateDuration(returnSec);
+            return departedAt + outboundSec + returnSec;
+        }
+
         // Visible position of the raven. Computed from absolute time, so every client agrees without per-frame sync.
         public static Vec3 PositionAt(Vec3 senderCoop, Vec3 destCoop, double now, double departedAt, double durationSec)
         {
@@ -67,6 +76,25 @@ namespace RavenCouriers.Flight
             if (elapsed < 2 * durationSec)
             {
                 return Vec3.Lerp(destCoop, senderCoop, (elapsed - durationSec) / durationSec);
+            }
+            return senderCoop;
+        }
+
+        public static Vec3 PositionAt(Vec3 senderCoop, Vec3 destCoop, double now, double departedAt,
+            double outboundSec, double returnSec)
+        {
+            ValidateDuration(outboundSec);
+            ValidateDuration(returnSec);
+            if (now <= departedAt) return senderCoop;
+
+            double elapsed = now - departedAt;
+            if (elapsed < outboundSec)
+            {
+                return Vec3.Lerp(senderCoop, destCoop, elapsed / outboundSec);
+            }
+            if (elapsed < outboundSec + returnSec)
+            {
+                return Vec3.Lerp(destCoop, senderCoop, (elapsed - outboundSec) / returnSec);
             }
             return senderCoop;
         }

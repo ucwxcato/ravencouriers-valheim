@@ -72,6 +72,18 @@ namespace RavenCouriers.Tests
         }
 
         [Fact]
+        public void SeparateOutboundAndReturnDurationsAreIndependent()
+        {
+            const double outbound = 10;
+            const double back = 30;
+            AssertNear(Depart + outbound, FlightRules.ArrivalTime(Depart, outbound));
+            AssertNear(Depart + outbound + back, FlightRules.ReturnTime(Depart, outbound, back));
+            AssertNear(50, FlightRules.PositionAt(Sender, Dest, Depart + 5, Depart, outbound, back).X);
+            AssertNear(50, FlightRules.PositionAt(Sender, Dest, Depart + outbound + back / 2, Depart, outbound, back).X);
+            AssertNear(0, FlightRules.PositionAt(Sender, Dest, Depart + outbound + back, Depart, outbound, back).X);
+        }
+
+        [Fact]
         public void DeliveryHappensOnlyAfterArrival()
         {
             Assert.False(FlightRules.ShouldDeliver(Depart + Duration - 1, Depart, Duration, alreadyDelivered: false));

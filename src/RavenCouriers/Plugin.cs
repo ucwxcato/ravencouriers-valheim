@@ -19,10 +19,12 @@ namespace RavenCouriers
         // BaseUnityPlugin.Logger is protected, so other classes log through these.
         internal static void Info(string message) => Instance.Logger.LogInfo(message);
         internal static void Error(string message) => Instance.Logger.LogError(message);
-        internal static ConfigEntry<float> FlightDurationSeconds;
+        internal static ConfigEntry<float> SecondsToRecipient;
+        internal static ConfigEntry<float> SecondsToReturn;
         internal static ConfigEntry<float> DeliveryCheckSeconds;
         internal static ConfigEntry<int> OutboxMaxEntries;
         internal static ConfigEntry<int> InboxSlots;
+        internal static ConfigEntry<int> SendCooldownSeconds;
         internal static ConfigEntry<bool> AllowSelfSend;
 
         private void Awake()
@@ -35,22 +37,29 @@ namespace RavenCouriers
             Coop.CoopPiece.Register();
             Items.LetterItem.Register();
             Jotunn.Managers.CommandManager.Instance.AddConsoleCommand(new Items.RcLetterCommand());
-            Logger.LogInfo($"RavenCouriers {Version} loaded. Flight {FlightDurationSeconds.Value}s one way.");
+            var runtime = new UnityEngine.GameObject("RavenCouriersRuntime");
+            UnityEngine.Object.DontDestroyOnLoad(runtime);
+            runtime.AddComponent<Net.RavenRuntime>();
+            Logger.LogInfo($"RavenCouriers {Version} loaded. Recipient flight {SecondsToRecipient.Value}s, return {SecondsToReturn.Value}s.");
         }
 
         private void BindConfig()
         {
             const string flight = "Flight";
-            FlightDurationSeconds = Setting(flight, "FlightDurationSeconds", 300f, 5f, 86400f,
-                "One-way flight time in seconds. The return trip takes the same time.");
-            DeliveryCheckSeconds = Setting(flight, "DeliveryCheckSeconds", 5f, 1f, 60f,
+            SecondsToRecipient = Setting(flight, "SecondsToRecipient", 10f, 1f, 86400f,
+                "Seconds for the item to reach its recipient.");
+            SecondsToReturn = Setting(flight, "SecondsToReturn", 10f, 1f, 86400f,
+                "Seconds for the raven to fly home after delivery.");
+            DeliveryCheckSeconds = Setting(flight, "DeliveryCheckSeconds", 1f, 1f, 60f,
                 "How often the server checks for arrivals and returns, in seconds.");
 
             const string coop = "Coop";
             OutboxMaxEntries = SettingInt(coop, "OutboxMaxEntries", 8, 1, 16,
-                "Item stacks that can be sent in one flight.");
+                "Outbox slots. Each slot holds one item unit per flight.");
             InboxSlots = SettingInt(coop, "InboxSlots", 16, 4, 32,
                 "Inbox slots per coop. Applied when the coop is registered, so restart after changing it.");
+            SendCooldownSeconds = SettingInt(coop, "SendCooldownSeconds", 90, 0, 3600,
+                "Cooldown per sender character and recipient character, in seconds.");
             AllowSelfSend = Config.Bind(coop, "AllowSelfSend", false,
                 new ConfigDescription("Allow a coop to send to itself. Off in the MVP.",
                     null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
