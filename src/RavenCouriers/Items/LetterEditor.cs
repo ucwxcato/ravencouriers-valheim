@@ -45,6 +45,8 @@ namespace RavenCouriers.Items
 
         internal static bool IsOpen => _open;
 
+        internal static bool IsLetterInput(TMP_InputField input) => _input == input;
+
         internal static void OnCustomGUIAvailable()
         {
             if (_open) Close();
@@ -490,6 +492,62 @@ namespace RavenCouriers.Items
             }
 
             if (Input.GetKeyDown(KeyCode.Escape)) LetterEditor.Close();
+        }
+    }
+
+    // TMP sizes the caret from font ascent/descent, which is much taller than Arabella's visible
+    // letters. Re-anchor the generated quad to the baseline and cap height of the active line.
+    [HarmonyPatch(typeof(TMP_InputField), "OnFillVBO")]
+    internal static class LetterCaretAlignmentPatch
+    {
+        private static void Postfix(TMP_InputField __instance, Mesh vbo)
+        {
+            if (!LetterEditor.IsLetterInput(__instance)) return;
+            if (__instance.selectionAnchorPosition != __instance.selectionFocusPosition) return;
+            if (vbo == null || vbo.vertexCount != 4) return;
+
+            TMP_Text text = __instance.textComponent;
+            if (text == null || text.font == null) return;
+
+            TMP_TextInfo textInfo = text.textInfo;
+            bool hasBaseline = false;
+            float baseline = 0f;
+
+            if (textInfo != null && textInfo.characterInfo != null && textInfo.characterCount > 0)
+            {
+                int characterIndex = Mathf.Clamp(__instance.caretPosition, 0, textInfo.characterInfo.Length - 1);
+                int lineNumber = textInfo.characterInfo[characterIndex].lineNumber;
+                if (lineNumber >= 0 && lineNumber < textInfo.lineCount)
+                {
+                    baseline = textInfo.lineInfo[lineNumber].baseline;
+                    hasBaseline = true;
+                }
+            }
+
+            TMP_Text placeholder = __instance.placeholder as TMP_Text;
+            if (!hasBaseline && placeholder != null && placeholder.textInfo != null && placeholder.textInfo.lineCount > 0)
+            {
+                baseline = placeholder.textInfo.lineInfo[0].baseline;
+                hasBaseline = true;
+            }
+
+            if (!hasBaseline) return;
+
+            float fontScale = text.font.faceInfo.scale;
+            float pointScale = text.fontSize / text.font.faceInfo.pointSize * fontScale;
+            float capHeight = text.font.faceInfo.capLine * pointScale;
+            if (capHeight <= 0.01f)
+            {
+                capHeight = text.font.faceInfo.ascentLine * pointScale * 0.8f;
+            }
+
+            float top = baseline + capHeight;
+            Vector3[] vertices = vbo.vertices;
+            vertices[0].y = baseline;
+            vertices[1].y = top;
+            vertices[2].y = top;
+            vertices[3].y = baseline;
+            vbo.vertices = vertices;
         }
     }
 
