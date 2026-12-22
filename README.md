@@ -1,6 +1,6 @@
 # RavenCouriers
 
-![RavenCouriers: by raven, across the lands](https://raw.githubusercontent.com/ucwxcato/ravencouriers-valheim/main/src/RavenCouriers/Assets/images/letter1.png)
+![RavenCouriers: by raven, across the lands](https://raw.githubusercontent.com/ucwxcato/ravencouriers-valheim/main/src/RavenCouriers/Assets/images/letter2.png)
 
 A wax seal, a written word, and wings to carry them.
 
