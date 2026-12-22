@@ -52,7 +52,13 @@ namespace RavenCouriers.Items
                     Description = DescriptionToken,
                     Icon = LoadIcon(),
                     StackSize = 1,
-                    Enabled = false
+                    Amount = 1,
+                    Enabled = true,
+                    Requirements = new[]
+                    {
+                        new RequirementConfig { Item = "Wood", Amount = 1 },
+                        new RequirementConfig { Item = "Feathers", Amount = 1 }
+                    }
                 };
 
                 var item = new CustomItem(PrefabName, BasePrefabName, config);
@@ -64,7 +70,7 @@ namespace RavenCouriers.Items
 
                 _registered = true;
                 ApplyWorldVisual(item.ItemPrefab);
-                Plugin.Info("RC_Letter registered. It is non-stackable and has no crafting recipe yet.");
+                Plugin.Info("RC_Letter registered with an inventory recipe: 1 Wood + 1 Feathers.");
             }
             catch (Exception ex)
             {

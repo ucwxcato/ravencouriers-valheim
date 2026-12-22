@@ -3,7 +3,7 @@ using Jotunn.Entities;
 
 namespace RavenCouriers.Items
 {
-    // Test access until the crafting recipe is designed in Phase 3.
+    // Optional cheat/test access. Normal play uses the inventory recipe on LetterItem.
     internal sealed class RcLetterCommand : ConsoleCommand
     {
         public override string Name => "rc_letter";
