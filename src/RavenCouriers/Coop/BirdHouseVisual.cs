@@ -28,7 +28,7 @@ namespace RavenCouriers.Coop
         }
 
         // Replace the beehive's visuals with the bird house. The beehive's colliders and its Piece/ZNetView stay.
-        internal static void Apply(GameObject pieceRoot, GameObject visualPrefab)
+        internal static void Apply(GameObject pieceRoot, GameObject visualPrefab, GameObject basePrefab)
         {
             foreach (Renderer renderer in pieceRoot.GetComponentsInChildren<Renderer>(true))
             {
@@ -38,10 +38,11 @@ namespace RavenCouriers.Coop
             GameObject visual = Object.Instantiate(visualPrefab, pieceRoot.transform);
             visual.name = "RC_BirdHouse_Visual_Instance";
 
-            Shader shader = Shader.Find(ValheimShader);
+            Shader shader = FindPieceShader(basePrefab);
+            if (shader == null) shader = Shader.Find(ValheimShader);
             if (shader == null)
             {
-                Plugin.Error($"Shader '{ValheimShader}' was not found, so the bird house keeps its imported material and may render magenta.");
+                Plugin.Error("No Valheim piece shader was found, so the bird house keeps its imported material and may render magenta.");
                 return;
             }
 
@@ -60,6 +61,20 @@ namespace RavenCouriers.Coop
                 }
                 renderer.sharedMaterials = materials;
             }
+        }
+
+        private static Shader FindPieceShader(GameObject basePrefab)
+        {
+            if (basePrefab == null) return null;
+
+            foreach (Renderer renderer in basePrefab.GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (Material material in renderer.sharedMaterials)
+                {
+                    if (material != null && material.shader != null) return material.shader;
+                }
+            }
+            return null;
         }
 
         private static bool TryLoadBundle()

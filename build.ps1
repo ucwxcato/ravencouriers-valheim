@@ -30,4 +30,5 @@ if (Test-Path $spikeDir) {
 
 New-Item -ItemType Directory -Force -Path $pluginDir | Out-Null
 Copy-Item $dll (Join-Path $pluginDir 'RavenCouriers.dll') -Force
+Copy-Item (Join-Path $root 'src\RavenCouriers\Assets\Fonts\arabella\1001fonts-arabella-eula.txt') (Join-Path $pluginDir 'Arabella-EULA.txt') -Force
 Write-Output "Deployed to $pluginDir"

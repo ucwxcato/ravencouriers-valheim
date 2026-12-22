@@ -18,11 +18,17 @@
   <ItemGroup>
     <!-- Unity AssetBundle built from unity/RavenCouriers-Valheim. Rebuild the plugin after every bundle change. -->
     <EmbeddedResource Include="Bundles\ravencouriers_birdhouse" LogicalName="ravencouriers_birdhouse" />
+    <!-- Owner-provided Arabella font and its 1001Fonts EULA. -->
+    <EmbeddedResource Include="Assets\Fonts\arabella\Arabella.ttf" LogicalName="RavenCouriers.Arabella.ttf" />
+    <EmbeddedResource Include="Assets\Fonts\arabella\1001fonts-arabella-eula.txt" LogicalName="RavenCouriers.Arabella-EULA.txt" />
+    <!-- Owner-provided parchment letter icon. -->
+    <EmbeddedResource Include="Assets\Icons\ParchmentLetter.png" LogicalName="RavenCouriers.ParchmentLetter.png" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" />
     <Reference Include="assembly_valheim" HintPath="$(ValheimPath)\valheim_Data\Managed\assembly_valheim.dll" Publicize="true" Private="false" />
     <Reference Include="$(ValheimPath)\valheim_Data\Managed\UnityEngine*.dll" Private="false" />
+    <Reference Include="$(ValheimPath)\valheim_Data\Managed\Unity.TextMeshPro.dll" Private="false" />
     <Reference Include="$(ValheimPath)\valheim_Data\Managed\assembly_utils.dll" Private="false" />
     <Reference Include="$(ValheimPath)\valheim_Data\Managed\assembly_guiutils.dll" Private="false" />
     <Reference Include="$(ValheimPath)\valheim_Data\Managed\SoftReferenceableAssets.dll" Private="false" />

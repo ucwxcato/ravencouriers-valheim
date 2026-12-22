@@ -31,7 +31,10 @@ namespace RavenCouriers
             BindConfig();
             new HarmonyLib.Harmony(Guid).PatchAll(System.Reflection.Assembly.GetExecutingAssembly());
             Jotunn.Managers.GUIManager.OnCustomGUIAvailable += Coop.CoopPanel.OnCustomGUIAvailable;
+            Jotunn.Managers.GUIManager.OnCustomGUIAvailable += Items.LetterEditor.OnCustomGUIAvailable;
             Coop.CoopPiece.Register();
+            Items.LetterItem.Register();
+            Jotunn.Managers.CommandManager.Instance.AddConsoleCommand(new Items.RcLetterCommand());
             Logger.LogInfo($"RavenCouriers {Version} loaded. Flight {FlightDurationSeconds.Value}s one way.");
         }
 

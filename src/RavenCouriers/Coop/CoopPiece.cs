@@ -77,7 +77,7 @@ namespace RavenCouriers.Coop
             container.m_width = CoopLayout.ColumnCount;
             container.m_height = CoopLayout.RowCount;
 
-            if (visualPrefab != null) BirdHouseVisual.Apply(prefab, visualPrefab);
+            if (visualPrefab != null) BirdHouseVisual.Apply(prefab, visualPrefab, basePrefab);
             prefab.AddComponent<RavenCoop>();
             PieceManager.Instance.AddPiece(piece);
             _registered = true;
