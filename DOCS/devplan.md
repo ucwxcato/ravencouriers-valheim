@@ -1,8 +1,8 @@
 # RavenCouriers — Development Plan
 
-> **Status:** Phase 1 implementation in progress, updated 2026-12-22. The repository now contains `src/RavenCouriers`, `tests/RavenCouriers.Tests`, `build.ps1`, the Unity AssetBundle project, and the Phase 0 `spike/RavenCouriers.Spike`. The current source registers a beehive-based `RC_Coop` with the bird-house visual and one fixed 8x7 native `Container`, opens a custom Jötunn coop panel, and implements the pure flight math. It also registers the non-stackable `RC_Letter` item and a Jötunn-framed parchment letter editor with a TextMeshPro input surface, embedded Arabella handwriting, right-click use from the player inventory, automatic item-level saving, and a `rc_letter` test command. The local test suite passes **19 tests** (`dotnet test tests/RavenCouriers.Tests/RavenCouriers.Tests.csproj`, run 2026-12-22). `dotnet build src/RavenCouriers/RavenCouriers.csproj --nologo` also succeeds, with reference-version conflict warnings and the existing `Plugin.Info` hiding warning. Source presence and a successful compile are not gameplay verification: the letter editor and the current coop panel have not yet been recorded as passing in-game or two-client tests, and no end-to-end send, flight, delivery, or return loop is implemented.
+> **Status:** Phase 1 implementation in progress, updated 2026-12-22. The repository now contains `src/RavenCouriers`, `tests/RavenCouriers.Tests`, `build.ps1`, the Unity AssetBundle project, and the Phase 0 `spike/RavenCouriers.Spike`. The current source registers a beehive-based `RC_Coop` with the bird-house visual and one fixed 8x7 native `Container`, opens a custom Jötunn coop panel, and implements the pure flight math. It also registers the non-stackable `RC_Letter` item and a Jötunn-framed parchment letter editor with a TextMeshPro input surface, embedded Arabella handwriting, right-click use from the player inventory, automatic item-level saving, one-way sealing with a character-name signature, and a `rc_letter` test command. The local test suite passes **19 tests** (`dotnet test tests/RavenCouriers.Tests/RavenCouriers.Tests.csproj`, run 2026-12-22). `dotnet build src/RavenCouriers/RavenCouriers.csproj --nologo` also succeeds, with reference-version conflict warnings and the existing `Plugin.Info` hiding warning. The owner confirmed letter-text persistence through save/quit/reload and drop/pickup on 2026-12-22. Sealing and signature behavior, the 2x coop visual/material fix, and the redesigned coop panel are source-complete but not yet gameplay-verified; two-client behavior remains unverified, and no end-to-end send, flight, delivery, or return loop is implemented.
 >
-> **Current milestone:** the first working send is a written `RC_Letter`; item stacks follow as the second send type. The current implementation spike has source for the item and editor; runtime proof remains that letter text in `ItemData.m_customData` survives save/reload inside the coop Container and drop/pickup. Phase 0 has two accepted carryovers into Phase 1: procedural raven visibility/ZDO-time motion on the server and other clients, and custom `RC_Raven` item data through drop and pickup. The spike must be removed before a release build.
+> **Current milestone:** the first working send is a written `RC_Letter`; item stacks follow as the second send type. The current implementation spike has source for the item, editor, and sealing. Letter text in `ItemData.m_customData` is confirmed through save/reload inside the coop Container and drop/pickup; two-client persistence remains open. Phase 0 has two accepted carryovers into Phase 1: procedural raven visibility/ZDO-time motion on the server and other clients, and custom `RC_Raven` item data through drop and pickup. The spike must be removed before a release build.
 >
 > **Environment:** the Gale test profile exists and is installed with BepInEx 5.4.23.6 and Jötunn 2.30.3.0 (observed in the profile files, not gameplay-verified). The running game reports **Valheim 1.0.31 (network version 42)** in its BepInEx log (2026-11-30 16:35). The local Steam manifest shows build 26948984 (`appmanifest_892970.acf`).
 >
@@ -16,19 +16,22 @@
 
 ## 0. Outcome
 
-A server admin installs RavenCouriers. A player places a coop, names it, nests a raven, writes a letter, picks another coop on the server, and sends. The raven visibly flies to the destination, the letter waits in that coop's inbox, and the raven flies back to its own coop. Everything survives a server restart and is identical for every client. Item stacks are the second send type, using the outbox groundwork already present in the coop panel.
+A server admin installs RavenCouriers. A player places a coop, names it, nests a raven, writes and seals a letter, and picks a known player on the server. The raven delivers it to that player's raven box, or directly to an online player who has no box, then returns to its own coop. Offline players can receive mail only when they have a box. Everything survives a server restart and is identical for every client. Item stacks are the second send type, using the outbox groundwork already present in the coop panel.
 
 First letter flow complete when:
 
 ```text
 player places RC_Coop and names it
   -> player nests RC_Raven in that coop
-  -> player writes an RC_Letter and picks a destination coop
-  -> server validates and launches the flight (letter leaves the outbox)
-  -> visible raven flies for FlightDurationSeconds on every client
-  -> server delivers the letter to the destination inbox on arrival
+  -> player writes and seals an RC_Letter and picks a known player
+  -> server validates recipient, owner, nest, sealed payload, and self-send
+  -> server resolves delivery: recipient box, online player without box, or unavailable
+  -> server launches the flight (letter leaves the outbox)
+  -> visible raven flies for FlightDurationSeconds on every client when a visible delivery is required
+  -> box recipient: server delivers to the box inbox; offline delivery is silent
+  -> online player without box: visible raven flies to the player and delivers to their inventory
   -> raven returns to the sender's nest
-  -> recipient opens the coop, takes the letter, and reads its text
+  -> recipient reads the letter in their box or inventory
   -> server restart mid-flight resumes correctly without loss or duplication
 ```
 
@@ -40,9 +43,10 @@ player places RC_Coop and names it
 - **Jötunn is the framework.** Pieces, items, and console commands are registered through Jötunn, matching CatosDragons.
 - **Player identity is the Valheim player ID.** There are no clans in Valheim. Owner checks compare the stored owner player ID; the display name is the player's name at time of coop creation.
 - **Valheim build permission governs placement.** Coops and mailboxes follow the normal building rules for the area they are placed in.
-- **Coop base and visual (2026-11-30).** `RC_Coop` is cloned from `piece_beehive`, placed the same way as a bee's nest, and uses `RavenCouriers/assets/bird_house.glb` as its visual. The model is built into an AssetBundle in Unity 6000.0.75f1 (the version RuneStorage uses). Source: the `piece_beehive.prefab` filename in `ASSET-stuff\ValheimRIPyaml`; runtime name check is pending. The beehive has no storage, so the clone must add a `Container` and pass the save/reload test again. The chest clone passed with its inherited `Container`. The bird-house model is under a Creative Commons Attribution (CC BY) license, so it can ship with credit. Attribution record: title "Bird house"; author "moonomori" (https://sketchfab.com/moonomori); source https://sketchfab.com/3d-models/bird-house-677ba8fe57cc4dc9aeab95b19eff7d18 (title and author from Sketchfab's public oEmbed, 2026-11-30). License: "CC Attribution" as shown on the model page (owner-reported; no version given). The owner confirmed the model is unchanged. Release credit must list the license exactly as the model page shows it.
-- **Coop UI and storage (decided by the owner 2026-11-30).** The coop uses a custom inventory UI that follows RuneStorage's pattern: Jötunn `GUIManager.OnCustomGUIAvailable`, attached under `GUIManager.CustomGUIFront`, with Jötunn wood-panel, button, and input helpers. Persistence stays on the coop's one native `Container`, whose save/load path passed the Phase 0 test. The target UI presents that Container as separate sections (outbox, nest, inbox, in-flight) over fixed slot ranges. Separate `Inventory` objects would need a ZDO byte-array save path, which is not yet proven. RuneStorage lessons to carry over: a Jötunn scroll view already has a `VerticalLayoutGroup`, so do not add a conflicting layout group; resize the inner scroll rect and viewport as well as the canvas; set `m_dropPrefab` on any cloned item before delivering or dropping it; destroy the panel on scene change. The native Container window must not be the player's way in. The coop opens the custom panel instead. **Current source:** `CoopLayout` defines an 8x7 Container with 8 outbox slots, 1 nest slot, a configurable 4-32 slot inbox, and 8 flight slots. `CoopPanel` has paged player-item icons, outbox transfer/return, and read-only inbox/in-flight text. The nest UI, letter controls, destination picker, send action, and owner checks are not implemented. The panel replaces scroll lists because they did not scroll in game.
-- **First send type is a letter (owner decision 2026-11-30).** The first working version sends a written letter: right-click a non-stackable `RC_Letter` to open a Jötunn parchment editor, write text, choose a destination coop, and send. The letter appears in the recipient's coop inbox, and the raven carries it. Items follow as the second send type. The earlier "items only" MVP is superseded. A letter is an item (`RC_Letter`) whose text lives in `ItemData.m_customData`, so the text must survive save and reload inside the coop Container. **Editor direction (owner 2026-12-22):** it should look and feel like a physical letter, not a generic form: Valheim wood framing, warm parchment, dark ink, a wax-seal motif, and Arabella handwriting. The writing surface uses TextMeshPro so the embedded Arabella TTF renders directly and the caret stays aligned with the visible letterforms. Drafts are editable and save onto the item automatically; sent/sealed letters open read-only. Text is capped at 2000 characters. Runtime persistence is not yet verified.
+- **Coop base and visual (2026-11-30).** `RC_Coop` is cloned from `piece_beehive`, placed the same way as a bee's nest, and uses `RavenCouriers/assets/bird_house.glb` as its visual. The model is built into an AssetBundle in Unity 6000.0.75f1 (the version RuneStorage uses). Source: the `piece_beehive.prefab` filename in `ASSET-stuff\ValheimRIPyaml`; runtime name check is pending. The beehive has no storage, so the clone must add a `Container` and pass the save/reload test again. The chest clone passed with its inherited `Container`. The bird-house model is under a Creative Commons Attribution (CC BY) license, so it can ship with credit. Attribution record: title "Bird house"; author "moonomori" (https://sketchfab.com/moonomori); source https://sketchfab.com/3d-models/bird-house-677ba8fe57cc4dc9aeab95b19eff7d18 (title and author from Sketchfab's public oEmbed, 2026-11-30). License: "CC Attribution" as shown on the model page (owner-reported; no version given). The owner confirmed the model is unchanged. Release credit must list the license exactly as the model page shows it. **Runtime fix (2026-12-22):** the coop visual is scaled 2x to a 2.4 m raven-sized house. The cloned beehive's `LODGroup` is removed and its old particle systems are stopped and hidden, because the LODGroup was re-enabling the original `new`, `worn`, and `broken` renderers and causing the shattered, white-splotched appearance. The glTF materials are converted to Valheim's piece shader with explicit base-color, normal-map, culling, and weather-noise settings.
+- **Coop UI and storage (decided by the owner 2026-11-30).** The coop uses a custom inventory UI that follows RuneStorage's pattern: Jötunn `GUIManager.OnCustomGUIAvailable`, attached under `GUIManager.CustomGUIFront`, with Jötunn wood-panel, button, and input helpers. Persistence stays on the coop's one native `Container`, whose save/load path passed the Phase 0 test. The target UI presents that Container as separate sections (outbox, nest, inbox, in-flight) over fixed slot ranges. Separate `Inventory` objects would need a ZDO byte-array save path, which is not yet proven. RuneStorage lessons to carry over: a Jötunn scroll view already has a `VerticalLayoutGroup`, so do not add a conflicting layout group; resize the inner scroll rect and viewport as well as the canvas; set `m_dropPrefab` on any cloned item before delivering or dropping it; destroy the panel on scene change. The native Container window must not be the player's way in. The coop opens the custom panel instead. **Current source:** `CoopLayout` defines an 8x7 Container with 8 outbox slots, 1 nest slot, a configurable 4-32 slot inbox, and 8 flight slots. `CoopPanel` uses a 960x820 Valheim wood panel with 22-32 px headings, 15-19 px body text, 84 px item tiles, and 44 px paging buttons. It has 20-item player-inventory pages, 8-item inbox pages, outbox transfer/return, nest and in-flight summaries, and explicit empty states. The nest UI, letter controls, recipient picker, send action, and owner checks are not implemented. The panel uses paged grids rather than scroll lists because the earlier scroll lists did not scroll in game.
+- **First send type is a letter (owner decision 2026-11-30).** The first working version sends a written letter: right-click a non-stackable `RC_Letter` to open a Jötunn parchment editor, write text, choose a known player, and send. The letter appears in the recipient's box inbox or, for an online player without a box, directly in their inventory. The raven carries it. Items follow as the second send type. The earlier "items only" MVP is superseded. A letter is an item (`RC_Letter`) whose text lives in `ItemData.m_customData`, so the text must survive save and reload inside the coop Container. **Editor direction (owner 2026-12-22):** it should look and feel like a physical letter, not a generic form: Valheim wood framing, warm parchment, dark ink, a wax-seal motif, and Arabella handwriting. The writing surface uses TextMeshPro so the embedded Arabella TTF renders directly and the caret stays aligned with the visible letterforms. Drafts are editable and save onto the item automatically. A Seal letter button records the local character name as a signature at the bottom in Arabella, then makes the letter read-only; sealing cannot be undone. An unsealed letter cannot enter the outbox or be sent. Sent/sealed letters open read-only. Text is capped at 2000 characters. Runtime persistence through save/quit/reload and drop/pickup was confirmed by the owner on 2026-12-22; two-client verification remains.
+- **Player-addressed delivery (owner decision 2026-12-22).** The coop's recipient dropdown contains every player who has ever logged into this world, not only players online now, and shows online/offline status. The registry persists across server restarts. Selection is by Valheim player ID, never by display name. Delivery rules: an online player with a box receives a normal box delivery; an online player without a box gets a visible raven fly-to-player delivery into their inventory; an offline player with a box receives a silent box delivery and sees it on next login; an offline player without a box cannot be sent to, so the send is refused before launch and the letter stays in the outbox. Direct inventory delivery requires room and must never destroy a letter. The MVP assumes one delivery box per player; if multiple boxes are allowed, a primary-box rule is required.
 - **Concept, not code.** Conan's features are reimplemented from the public concept. Valheim mechanics, names, and numbers are this plugin's own decisions.
 - **Network compatibility: `EveryoneMustHaveMod`** (proposed, matching CatosDragons). Clients without the mod cannot load the custom pieces or items. Revisit only if a non-installing-player requirement appears.
 - **Plugin identity (proposed, not yet collision-checked):** GUID `com.vhouseholds.ravencouriers`, name `RavenCouriers`, assembly `RavenCouriers.dll`, prefabs `RC_Coop`, `RC_Raven`, `RC_Letter`, `RC_Mailbox`, `RC_Document`. The Phase 0 collision scan found no matches for the original names; `RC_Letter` was added after that scan and must be included in the next scan before deployment.
@@ -51,7 +55,7 @@ player places RC_Coop and names it
 
 These were open questions. The defaults below apply until the owner changes them. Changing any of them after Phase 1 requires updating this section and the affected tests.
 
-- **Delivery scope: server-wide.** A coop can send to any other coop on the same server regardless of distance.
+- **Delivery scope: player-addressed and server-wide.** A coop can send to any player who has ever joined the current world, regardless of distance, subject to the online/offline and box rules above. No cross-server delivery.
 - **Interception: loss drops items at the raven's last known position, and the sender receives a message.** This is implemented in Phase 2, not the MVP.
 - **No costs and no cooldowns in the MVP.** Crafting cost and per-send cooldowns are deferred to Phase 3 tuning.
 
@@ -59,7 +63,7 @@ These were open questions. The defaults below apply until the owner changes them
 
 ### Goals
 
-- Placeable coop, nestable raven, server-wide letter and item delivery with visible flight.
+- Placeable coop, nestable raven, server-wide player-addressed letter and item delivery with visible flight where required.
 - Letter-first MVP, then item deliveries and documents (notes, scrolls, books), mailboxes, raven leveling, detection mode, and client-side minimap tracking.
 - Config values exposed through BepInEx and an admin console command.
 - Save/reload and multiplayer correctness before any expansion.
@@ -77,13 +81,13 @@ These were open questions. The defaults below apply until the owner changes them
 
 1. **Place a coop.** Player crafts and places `RC_Coop` (crafting station and feat/recipe gating TBD in Phase 3). Coop asks for a name before it is usable.
 2. **Nest a raven.** Player interacts with the coop, drags a raven item into the nest slot, and presses "Nest". A raven must be nested to send. Coops have one nest slot in the MVP.
-3. **Write and address a send.** Player writes the letter text, places the resulting `RC_Letter` in the outbox, selects a destination coop from the server-wide list (sorted by name), and presses "Send". For the second send type, player loads up to 8 item stacks into the outbox slots and follows the same addressing and send flow. Feedback: a clear message when a send is refused and why.
-4. **Flight.** Server removes the letter or items from the outbox, records the flight, and spawns a visible raven that moves from the sender coop to the destination coop over `FlightDurationSeconds`.
-5. **Arrival.** Server moves the letter or items into the destination's inbox, plays a bird sound on the destination coop, and starts the return flight.
-6. **Return.** Raven returns to the sender's nest in the same duration. Sender sees "Raven returned".
-7. **Retrieve.** Recipient opens the coop and takes the letter or items from the inbox; opening a letter shows its preserved text.
+3. **Write, seal, and address a send.** Player writes and seals the letter, places it in the outbox, selects a known player from the dropdown, and presses "Send". The dropdown includes every player who has ever joined the world, marks online/offline status, and identifies which delivery path is available. Offline players without a box cannot be selected for a successful send. For the second send type, player loads up to 8 item stacks into the outbox slots and follows the same addressing and send flow. Feedback: a clear message when a send is refused and why.
+4. **Resolve and launch the flight.** Server validates the sender, owner, nest, sealed payload, recipient, and self-send rule, then resolves the delivery mode from the recipient's current online and box state. It moves the payload to the flight range and records the flight atomically. For an online player without a box, the destination is the player; otherwise it is the recipient's box.
+5. **Flight.** A visible raven flies from the sender coop to the destination over `FlightDurationSeconds` on every client when visible delivery is required.
+6. **Arrival.** Server resolves the delivery exactly once: a box delivery goes into the box inbox (silently when the recipient is offline), while an online no-box delivery goes into the recipient's inventory with a visible raven flyby. It then starts the return flight. If the resolved destination is unavailable or full, the payload returns to the sender without loss.
+7. **Return and retrieve.** Raven returns to the sender's nest in the same duration. Sender sees "Raven returned". The recipient reads the letter from their box or directly from their inventory.
 
-Refusal messages (MVP): not owner, no raven nested, raven already flying, outbox empty, destination missing or unnamed, self-send, inbox cannot accept delivery (see Section 5).
+Refusal messages (MVP): not owner, no raven nested, raven already flying, outbox empty, unsealed letter, recipient offline and has no raven box, recipient inventory full for direct delivery, destination box missing or unnamed, self-send, inbox cannot accept delivery (see Section 5).
 
 ## 4. Architecture and ownership
 
@@ -99,7 +103,8 @@ RavenCouriers/
     Plugin.cs                      (BepInPlugin, Jötunn dependency, config Setting helper, Harmony)
     Config/                        (typed config entries and validation)
     Coop/RavenCoop.cs              (coop state, name, owner, nest, outbox, inbox)
-    Coop/CoopRegistry.cs           (server-side list of coops for destination picker)
+    Coop/CoopRegistry.cs           (server-side box lookup by owner player ID)
+    Players/KnownPlayerRegistry.cs (persistent player ID/name/last-seen directory for recipient picker)
     Flight/FlightRules.cs          (pure timing/position math, unit-testable)
     Flight/FlightService.cs        (server tick: launch, arrive, return)
     Flight/RavenVisual.cs          (procedural raven visual; Phase 3 swaps to AssetBundle)
@@ -116,7 +121,9 @@ RavenCouriers/
 | Component | Owns | Does not own |
 |---|---|---|
 | `RavenCoop` | Name, owner ID, nest, outbox, inbox, UI state | Flight timing, delivery decisions |
-| `FlightService` (server) | Launch, arrival, return, persistence of in-flight state | Item definitions, UI |
+| `KnownPlayerRegistry` (server) | Persistent player ID, last known name, last-seen time; online status joined from current peers | Coop contents, item transfer |
+| `CoopRegistry` (server) | Box lookup by owner player ID | Recipient history, flight timing |
+| `FlightService` (server) | Recipient resolution, launch, arrival, return, persistence of in-flight state | Item definitions, UI |
 | `FlightRules` | Pure math: position at time t, arrival time, return time | Any Valheim object |
 | `RavenVisual` (client and server) | Visible raven object following the computed position | Authority over arrival |
 | `Rpc` | Request/response messages | Validation logic (lives in the service) |
@@ -124,9 +131,9 @@ RavenCouriers/
 
 ### Public contracts (proposed)
 
-- RPC `RC_RequestSend(coopZdo, destinationZdo, payload)`: server validates owner, nest, outbox contents, destination, and self-send. `payload` identifies the letter or item package being sent; the server reads authoritative contents from the coop Container. Reply: accepted or refused with reason code.
+- RPC `RC_RequestSend(senderCoopZdo, recipientPlayerId, payload)`: server validates owner, nest, sealed payload, recipient, and self-send; resolves the recipient's box and online state; and returns accepted or a refusal reason. `payload` identifies the letter or item package being sent; the server reads authoritative contents from the sender's coop Container.
 - RPC `RC_RequestNest(coopZdo, ravenItemId)`: server validates owner and that the coop has no raven nested or flying.
-- RPC `RC_RequestDestinations()`: server replies with the list of named coops (ZDO id, name, owner name).
+- RPC `RC_RequestRecipients()`: server replies with every known player (Valheim player ID, last known name, online/offline, and available delivery mode). A player enters the registry on their first successful login and remains there for the life of the world.
 
 ## 5. Data, lifecycle, and failure handling
 
@@ -142,12 +149,37 @@ RavenCouriers/
 | Coop `Container` inventory | Native Valheim save | Current 8x7 inventory. Slot ranges: outbox 0-7, nest 8, inbox starts at 9 with `InboxSlots` entries (default 16), then 8 flight slots. Letters and items are moved between these ranges, never copied. |
 | `rc_flight_id` | ZDO string | Proposed: active flight ID, or empty. Not implemented. |
 
+### Known player registry and delivery resolution
+
+`KnownPlayerRegistry` is persistent server/world data; it is not a per-player local file. Online status is runtime state and must never be persisted as "online".
+
+| Field | Meaning |
+|---|---|
+| `playerId` | Stable Valheim player ID. This is the send target. |
+| `lastKnownName` | Latest character name seen at login. Display only; never an address. |
+| `lastSeenUtc` | Last login/logout observation, used only for display and diagnostics. |
+| `deliveryBox` | Resolved from the coop owner's `rc_owner`; no box means direct-player delivery when online. |
+
+Registry and routing rules:
+
+- A player is added on their first successful login and remains in the dropdown for the life of the world, including after logout and server restart. Rename updates the display name without changing identity.
+- The dropdown shows every known player, with current online/offline state. It must not include players who have never joined the world.
+- Online + box: deliver to the box through the normal box path. Offline + box: deliver to the box silently; the recipient finds it on next login.
+- Online + no box: a visible raven flies to the recipient and places the letter in their inventory. Offline + no box: reject before launch.
+- Delivery mode and destination are resolved at launch. A later box placement or logout does not silently reroute an in-flight letter.
+- Direct inventory delivery requires a valid recipient and room at arrival. If delivery cannot be completed, the whole payload returns to the sender and is never destroyed.
+- The MVP assumes one delivery box per player. If multiple boxes are allowed, the owner must designate a primary delivery box before player-addressed sending can be reliable.
+
 ### Flight record (proposed)
 
 | Field | Meaning |
 |---|---|
 | `flightId` | Unique ID (GUID). Used for idempotency. |
-| `senderCoop`, `destCoop` | ZDO IDs |
+| `senderCoop` | Sender coop ZDO ID |
+| `recipientPlayerId` | Stable target player ID, used for the dropdown and direct delivery |
+| `deliveryMode` | `Box` or `PlayerInventory`, resolved at launch |
+| `destCoop` | Recipient box ZDO ID when `deliveryMode` is `Box`; otherwise empty |
+| `destPlayerName` | Last known name snapshot for display/logging only |
 | `payload` | Not stored in the record. The letter or items move from the Container outbox range to its flight range at launch. |
 | `departedAt` | Server time (seconds, stored as ms long like CatosDragons' `WriteTime`) |
 | `durationSec` | One-way flight time, from config, captured at launch |
@@ -163,11 +195,12 @@ Nested -> Outbound -> Delivered -> Returning -> Nested
 
 Rules:
 
-- **Launch** is atomic from the server's view: move the letter or items from the Container outbox range to its flight range, write the flight record, set `rc_flight_id`, and set phase `outbound`, in one server-side step. If any step fails, nothing is removed.
-- **Arrival** is idempotent: a flight is marked `delivered` before its payload is moved into the destination inbox. A repeated tick on the same flight does nothing.
-- **Inbox capacity:** the configured inbox has 16 slots by default (range 4-32). If the payload cannot fit at arrival, the whole flight is returned to the sender's outbox with phase `returning` and a sender message. Payloads are never partially delivered and never destroyed.
+- **Launch** is atomic from the server's view: validate the recipient and resolve the delivery mode, move the letter or items from the Container outbox range to its flight range, write the flight record, set `rc_flight_id`, and set phase `outbound`, in one server-side step. If any step fails, nothing is removed. Offline + no box is refused here.
+- **Arrival** is idempotent: a flight is marked `delivered` before its payload is moved into the resolved destination. A repeated tick on the same flight does nothing.
+- **Delivery capacity:** a box delivery uses the configured inbox (16 slots by default, range 4-32). Direct delivery requires room in the recipient's inventory. If either cannot accept the whole payload, it returns to the sender's outbox with phase `returning` and a sender message. Payloads are never partially delivered and never destroyed.
+- **Silent offline box delivery:** when the recipient is offline, no recipient-facing notification or sound is required. The letter waits in the box for their next login.
 - **Restart recovery:** on server start, every coop with `rc_flight_id` is re-read. Position and phase are recomputed from absolute time. A flight whose arrival time has passed is delivered on the first tick.
-- **Destroyed coop:** if the destination coop is destroyed mid-flight, the flight returns to the sender with phase `returning`. If the sender coop is destroyed, its payload in flight is delivered to the destination if possible and otherwise dropped at the destination coop's position. The exact rule is a Phase 2 decision recorded in the test matrix.
+- **Destroyed coop:** if the destination box is destroyed mid-flight, the flight returns to the sender with phase `returning`. If the sender coop is destroyed, its payload in flight is delivered to the resolved destination if possible and otherwise dropped at the destination box's position (or the recipient's position for direct delivery). The exact rule is a Phase 2 decision recorded in the test matrix.
 - **Cleanup:** flight records are deleted only after phase `returned` or after the payload is delivered and the raven's return is complete.
 
 ## 6. Configuration, permissions, and integrations
@@ -215,9 +248,18 @@ Config entries are `IsAdminOnly = true` like CatosDragons. Values are clamped on
 
 | Scenario | Expected result | Evidence required |
 |---|---|---|
-| Owner places, names, nests, writes a letter, sends to another coop | Letter text is unchanged in destination inbox after `FlightDurationSeconds`; raven returns to sender nest | Two-client test log + screenshots at launch and arrival |
-| `RC_Letter` text save/reload and drop/pickup | Exact text in `ItemData.m_customData` survives the coop Container save/reload and a drop/pickup cycle; no item loss | Before/after text and item counts + test log |
-| Owner places, names, nests, loads, sends items to another coop | Items arrive in destination inbox after `FlightDurationSeconds`; raven returns to sender nest | Two-client test log + screenshots at launch and arrival |
+| Owner places, names, nests, writes a letter, sends to a known player with a box | Letter text is unchanged in the recipient box inbox after `FlightDurationSeconds`; raven returns to sender nest | Two-client test log + screenshots at launch and arrival |
+| `RC_Coop` visual at full health and after wear/damage | Only the 2.4 m bird-house visual is visible; no beehive, bees, LOD fragments, or white material splotches appear | In-game screenshots at full health, worn, and broken states + log check |
+| Coop panel at 1440p and 1080p | Inventory, outbox, nest, flight, and inbox are readable without overlap; paging and empty states work; Escape closes | Screenshots + click-through of every button + console check |
+| Recipient dropdown after a player logs out and the server restarts | The player remains listed by stable player ID with last known name and correct offline state; players who never joined are absent | Before/after dropdown + server restart log |
+| Online recipient has no raven box | A visible raven flies to that player and delivers the sealed letter into their inventory with text unchanged | Two-client video/screenshots + inventory and text check |
+| Online recipient has a raven box | Letter is delivered to the box through the normal box path | Two-client log + inbox check |
+| Offline recipient has no raven box | Send is refused before launch and the letter remains in the sender's outbox | Test log with refusal reason + outbox count |
+| Offline recipient has a raven box | Letter is delivered silently to the box and is waiting on next login | Two-client or offline-restart test + inbox check |
+| Direct-to-inventory recipient has no room | Delivery is not destroyed or duplicated; the whole payload returns to the sender | Inventory-full test log + item count before/after |
+| `RC_Letter` text save/reload and drop/pickup | Exact text in `ItemData.m_customData` survives the coop Container save/reload and a drop/pickup cycle; no item loss | Owner-confirmed 2026-12-22 for save/quit/reload and drop/pickup; two-client evidence still required |
+| `RC_Letter` seal and signature | Sealing stores one signature, displays the signer's character name at the bottom in Arabella, locks editing, and refuses outbox/send for unsealed drafts | Before/after text + screenshot + persistence check |
+| Owner places, names, nests, loads, sends items to a known player | Items arrive through the resolved player/box delivery path after `FlightDurationSeconds`; raven returns to sender nest | Two-client test log + screenshots at launch and arrival |
 | Non-owner tries to send from a coop | Refused with reason; items stay in outbox | Test log with refusal code |
 | Send with no raven nested | Refused; items stay in outbox | Test log |
 | Send with empty outbox | Refused | Test log |
@@ -226,7 +268,7 @@ Config entries are `IsAdminOnly = true` like CatosDragons. Values are clamped on
 | Server restart mid-flight (before arrival) | Raven resumes at computed position; arrives on time | Restart test log |
 | Server restart after arrival time but before tick | Items delivered exactly once on first tick | Restart test log + inbox count |
 | Two sends fired in the same tick | Both launched or refused correctly; no item duplication | Unit test on FlightRules + multiplayer test log |
-| Destination inbox full at arrival | Whole flight returned to sender outbox; no items lost | Test log + item count before/after |
+| Recipient box inbox full at arrival | Whole flight returned to sender outbox; no items lost | Test log + item count before/after |
 | Client without mod joins (EveryoneMustHaveMod) | Connection refused with clear message | Client connection log |
 | Config out-of-range value | Clamped and logged | Config file + log line |
 | Save and reload with coop holding items and raven nested | State identical after reload | Save/load test with item inventory compare |
@@ -255,20 +297,22 @@ Config entries are `IsAdminOnly = true` like CatosDragons. Values are clamped on
 - [x] **Done 2026-11-30:** `Plugin.cs` with BepInPlugin, Jötunn dependency, `EveryoneMustHaveMod`, and the Section 6 config entries (admin-only).
 - [ ] Implement `RC_Coop`: placeable, name prompt, owner stored as player ID, nest slot, outbox, inbox. **Current source:** beehive-based piece registration, native 8x7 Container, bird-house visual, silent audio children, and placeholder ZDO names exist. The player name prompt, `rc_owner`, and nest behavior remain open.
 - [ ] Implement `RC_Raven` item: nestable into the coop's nest slot; level 0 only.
-- [ ] **Current implementation spike:** verify `RC_Letter` text persistence at runtime. **Source present:** `Items/LetterItem.cs` registers the non-stackable item with the owner-provided `ParchmentLetter.png` icon and a matching parchment world-drop visual, `Items/LetterEditor.cs` provides the right-click Jötunn-framed parchment editor with a TextMeshPro input surface, embedded Arabella, 2000-character limit, automatic item-level saving, read-only support for sealed/non-player-inventory letters, and an inventory input patch so Escape closes only the letter. `RcLetterCommand` (`rc_letter`) provides test access until the recipe is designed. **Still required:** in-game proof that exact multi-line text and the item survive save/quit/reload inside the coop Container and a drop/pickup cycle. Set `m_dropPrefab` on any cloned item data.
+- [x] **Done 2026-12-22:** verify `RC_Letter` text persistence at runtime. **Source present:** `Items/LetterItem.cs` registers the non-stackable item with the owner-provided `ParchmentLetter.png` icon and a matching parchment world-drop visual, `Items/LetterEditor.cs` provides the right-click Jötunn-framed parchment editor with a TextMeshPro input surface, embedded Arabella, 2000-character limit, automatic item-level saving, read-only support for sealed/non-player-inventory letters, and an inventory input patch so Escape closes only the letter. `RcLetterCommand` (`rc_letter`) provides test access until the recipe is designed. **Verified by owner 2026-12-22:** exact multi-line text and the item survive save/quit/reload inside the coop Container and a drop/pickup cycle. `m_dropPrefab` is set on created item data. Two-client persistence remains a separate open check.
+- [ ] **Source implemented 2026-12-22; in-game verification pending:** seal and sign `RC_Letter`. An editable draft has a Seal letter button with a confirmation step. Sealing stores the local character name in `m_customData`, shows it at the bottom in Arabella, and locks the letter read-only. Unsealed letters are refused by the outbox, and `LetterItem.CanSend` is the required guard for the future dispatch path.
 - [x] **Done 2026-11-30:** `FlightRules` (pure math): position at time t, arrival and return times, idempotent delivery. The combined `FlightRules` and `CoopLayout` suite passes 19 xUnit tests as of 2026-12-22 (`tests/RavenCouriers.Tests`).
-- [x] **Implemented 2026-11-30:** custom coop panel (`CoopPanel`, `CoopInteraction`, `CoopLayout`) with paged player-item icons, outbox transfer/return, read-only inbox/in-flight text, fixed slot ranges, Escape close, and the native Container window replaced by the custom panel. This is source-complete groundwork, not gameplay verification; owner checks and multiplayer behavior remain open below.
-- [ ] Implement the letter-first outbox-to-launch step: validates owner, nest, letter/payload, destination, self-send; moves the payload to the flight range and creates the flight record atomically. The current panel only moves item stacks between the local player and the outbox; it does not launch a send.
-- [ ] Implement the server tick (`FlightService`): arrival, delivery into inbox (idempotent by flight ID), return to nest.
-- [ ] Implement the inbox-full path: whole flight returned to sender outbox with a message.
-- [ ] Implement `RavenVisual`: procedural raven that follows the computed position on every client. The static coop bird-house visual is implemented; the flying raven is not.
-- [ ] Implement the destination picker: server-wide list of named coops, sorted by name.
+- [x] **Implemented 2026-11-30; redesigned 2026-12-22:** custom coop panel (`CoopPanel`, `CoopInteraction`, `CoopLayout`) with paged player-item and inbox tiles, outbox transfer/return, nest and in-flight summaries, fixed slot ranges, Escape close, and the native Container window replaced by the custom panel. The 2026-12-22 layout uses the antislop during-mode rules: larger type and controls, clear section hierarchy, real empty states, and no dead recipient/send controls. This is source-complete groundwork, not gameplay verification; owner checks and multiplayer behavior remain open below.
+- [ ] Implement the letter-first outbox-to-launch step: validates owner, nest, sealed letter/payload (`LetterItem.CanSend`), recipient player, and self-send; resolves online/box delivery mode; moves the payload to the flight range; and creates the flight record atomically. Offline + no box is refused before any item moves. The current panel only moves item stacks between the local player and the outbox; it does not launch a send.
+- [ ] Implement the server tick (`FlightService`): arrival into the recipient box or online recipient's inventory (idempotent by flight ID), silent offline box delivery, and return to nest. Direct delivery requires inventory room; failed delivery returns the whole payload without loss.
+- [ ] Implement the delivery-capacity path: box inbox full or direct recipient inventory full returns the whole flight to the sender outbox with a message.
+- [ ] Implement `RavenVisual`: procedural raven that follows the computed position on every client, including a fly-to-player delivery when the recipient is online without a box. The static coop bird-house visual is implemented; the flying raven is not.
+- [ ] Implement `KnownPlayerRegistry`: add each player on first successful login, persist player ID, last known name, and last-seen time for the life of the world; derive online/offline from current peers.
+- [ ] Implement the recipient picker: dropdown of every known player with online/offline and available delivery mode. Offline + no box is visibly unavailable and cannot launch a send.
 - [ ] Implement refusal messages for every refusal in Section 3.
 - [ ] Implement the owner-only coop inventory retrieval path. Current local panel/outbox transfers have no owner check, and the inbox is read-only text rather than a retrieval UI.
 - [ ] Carry-over from Phase 0: confirm the procedural raven is visible to other clients and the server, and that `RC_Raven` (the custom item, not a vanilla clone) keeps `m_customData` through drop and pickup. Test in a two-client session.
 - [ ] Remove `spike/RavenCouriers.Spike` and its test-profile DLL before any real build ships. Its GUID must not reach a release.
 - [x] **Verify:** the `FlightRules` and `CoopLayout` unit tests pass. `dotnet test tests/RavenCouriers.Tests/RavenCouriers.Tests.csproj` passed 19/19 tests on 2026-12-22.
-- [ ] **Verify in game:** two-client manual tests cover the letter loop, letter text persistence, refusal paths, the later item happy path, and the inbox-full row. Record evidence in this plan's Status line.
+- [ ] **Verify in game:** two-client manual tests cover the letter loop, letter text persistence, recipient-directory persistence, online no-box visible delivery, offline no-box refusal, offline box silence, online box delivery, direct-inventory-full handling, refusal paths, the later item happy path, and the inbox-full row. Record evidence in this plan's Status line.
 
 ### Phase 2 — Integration and hardening
 

@@ -59,6 +59,13 @@ namespace RavenCouriers.Coop
                 UnityEngine.Object.DestroyImmediate(hive);
             }
 
+            // The beehive LODGroup re-enables its old new/worn/broken and bee renderers at runtime.
+            // Remove it so the custom bird-house visual is the only visible mesh.
+            foreach (LODGroup lod in prefab.GetComponents<LODGroup>())
+            {
+                UnityEngine.Object.DestroyImmediate(lod);
+            }
+
             // The beehive's buzzing comes from its own audio children ("SFX" and "bees" in the vanilla prefab),
             // not from the Beehive script. Strip them so a coop is silent.
             foreach (AudioSource source in prefab.GetComponentsInChildren<AudioSource>(true))

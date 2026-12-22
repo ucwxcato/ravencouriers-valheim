@@ -17,6 +17,7 @@ namespace RavenCouriers.Items
         internal const string DescriptionToken = "$item_rc_letter_desc";
         internal const string TextKey = "rc_letter_text";
         internal const string SealedKey = "rc_letter_sealed";
+        internal const string SignerKey = "rc_letter_signer";
         internal const int MaxCharacters = 2000;
 
         private const string BasePrefabName = "Feathers";
@@ -107,6 +108,38 @@ namespace RavenCouriers.Items
                 && item.m_customData.TryGetValue(SealedKey, out string sealedValue)
                 && sealedValue == "1";
         }
+
+        // Sealing is one-way: it records the signer and locks the letter in the same custom-data copy.
+        internal static bool Seal(ItemDrop.ItemData item, string signerName)
+        {
+            if (item == null || IsSealed(item) || string.IsNullOrWhiteSpace(signerName)) return false;
+
+            var customData = item.m_customData != null
+                ? new Dictionary<string, string>(item.m_customData)
+                : new Dictionary<string, string>();
+            customData[SignerKey] = signerName.Trim();
+            customData[SealedKey] = "1";
+            item.m_customData = customData;
+            return true;
+        }
+
+        internal static string GetSigner(ItemDrop.ItemData item)
+        {
+            if (item?.m_customData != null && item.m_customData.TryGetValue(SignerKey, out string signer))
+            {
+                return signer ?? "";
+            }
+            return "";
+        }
+
+        internal static string SignatureLine(ItemDrop.ItemData item)
+        {
+            string signer = GetSigner(item);
+            return string.IsNullOrWhiteSpace(signer) ? "" : signer;
+        }
+
+        // Future dispatch code must use this check so an unsigned draft can never leave as a letter.
+        internal static bool CanSend(ItemDrop.ItemData item) => IsLetter(item) && IsSealed(item);
 
         internal static void SetSealed(ItemDrop.ItemData item, bool sealedLetter)
         {

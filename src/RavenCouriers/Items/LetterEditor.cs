@@ -20,9 +20,10 @@ namespace RavenCouriers.Items
         private const float PaperWidth = 760f;
         private const float PaperHeight = 612f;
         private const float BodyWidth = 668f;
-        private const float BodyHeight = 400f;
+        private const float BodyHeight = 350f;
         private const float BodyFontSize = 40f;
         private const float TitleFontSize = 56f;
+        private const float SignatureFontSize = 34f;
 
         private static readonly Color InkColor = new Color32(48, 37, 26, 255);
         private static readonly Color MutedInkColor = new Color32(88, 67, 45, 255);
@@ -42,6 +43,12 @@ namespace RavenCouriers.Items
         private static TMP_FontAsset _letterFont;
         private static Sprite _paperSprite;
         private static Sprite _sealSprite;
+        private static GameObject _sealButton;
+        private static GameObject _sealObject;
+        private static Text _sealButtonLabel;
+        private static Text _sealStatus;
+        private static TextMeshProUGUI _signatureText;
+        private static bool _sealConfirmPending;
 
         internal static bool IsOpen => _open;
 
@@ -55,6 +62,12 @@ namespace RavenCouriers.Items
             _input = null;
             _item = null;
             _sourceInventory = null;
+            _sealButton = null;
+            _sealObject = null;
+            _sealButtonLabel = null;
+            _sealStatus = null;
+            _signatureText = null;
+            _sealConfirmPending = false;
 
             if (GUIManager.Instance == null || GUIManager.CustomGUIFront == null) return;
             EnsureAssets();
@@ -72,6 +85,7 @@ namespace RavenCouriers.Items
 
             _item = item;
             _sourceInventory = sourceInventory;
+            _sealConfirmPending = false;
             Player player = Player.m_localPlayer;
             _readOnly = player == null || sourceInventory != player.GetInventory() || LetterItem.IsSealed(item);
 
@@ -96,6 +110,8 @@ namespace RavenCouriers.Items
                 _input.ActivateInputField();
                 _input.MoveTextEnd(false);
             }
+
+            RefreshSealState();
         }
 
         internal static void Close()
@@ -117,6 +133,7 @@ namespace RavenCouriers.Items
 
             _item = null;
             _sourceInventory = null;
+            _sealConfirmPending = false;
         }
 
         private static void SaveCurrentText()
@@ -231,7 +248,29 @@ namespace RavenCouriers.Items
 
             BuildInput(paper.transform);
 
-            CreateSeal(paper.transform, new Vector2(664f, 52f));
+            _signatureText = CreateTMPLabel("LetterSignature", "", paper.transform,
+                new Vector2(46f, -506f), new Vector2(610f, 46f), SignatureFontSize, InkColor);
+            _signatureText.alignment = TextAlignmentOptions.BottomRight;
+            _signatureText.overflowMode = TextOverflowModes.Ellipsis;
+
+            _sealObject = CreateSeal(paper.transform, new Vector2(674f, -506f));
+
+            _sealButton = gui.CreateButton("Seal letter", paper.transform, TopLeft, TopLeft,
+                new Vector2(442f, -566f), 160f, 36f);
+            _sealButton.name = "RavenCouriersSealLetter";
+            _sealButton.transform.SetParent(paper.transform, false);
+            SetRect(_sealButton.GetComponent<RectTransform>(), TopLeft, TopLeft, TopLeft,
+                new Vector2(442f, -566f), new Vector2(160f, 36f));
+            Button sealButton = _sealButton.GetComponent<Button>();
+            if (sealButton != null)
+            {
+                gui.ApplyButtonStyle(sealButton, 15);
+                sealButton.onClick.AddListener(SealCurrentLetter);
+            }
+            _sealButtonLabel = _sealButton.GetComponentInChildren<Text>();
+
+            _sealStatus = CreateLabel(gui, "LetterSealStatus", "", paper.transform,
+                new Vector2(46f, -568f), 380f, 32f, gui.AveriaSerif, 14, MutedInkColor, TextAnchor.UpperLeft);
 
             GameObject done = gui.CreateButton("Done", paper.transform, TopLeft, TopLeft,
                 new Vector2(618f, -566f), 100f, 36f);
@@ -310,7 +349,7 @@ namespace RavenCouriers.Items
             return text;
         }
 
-        private static void CreateTMPLabel(string name, string value, Transform parent,
+        private static TextMeshProUGUI CreateTMPLabel(string name, string value, Transform parent,
             Vector2 position, Vector2 size, float fontSize, Color color)
         {
             var textObject = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -327,6 +366,80 @@ namespace RavenCouriers.Items
             text.richText = false;
             text.raycastTarget = false;
             text.text = value;
+            return text;
+        }
+
+        private static void SealCurrentLetter()
+        {
+            if (_item == null || _readOnly || LetterItem.IsSealed(_item)) return;
+
+            string body = _input != null ? _input.text : LetterItem.GetText(_item);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                _sealConfirmPending = false;
+                SetText(_sealStatus, "Write something before sealing.");
+                return;
+            }
+
+            if (!_sealConfirmPending)
+            {
+                _sealConfirmPending = true;
+                RefreshSealState();
+                return;
+            }
+
+            Player player = Player.m_localPlayer;
+            string signer = player != null ? player.GetPlayerName() : "";
+            if (string.IsNullOrWhiteSpace(signer))
+            {
+                _sealConfirmPending = false;
+                SetText(_sealStatus, "Your character name is not available yet.");
+                return;
+            }
+
+            SaveCurrentText();
+            if (!LetterItem.Seal(_item, signer))
+            {
+                _sealConfirmPending = false;
+                SetText(_sealStatus, "The letter could not be sealed.");
+                return;
+            }
+
+            _readOnly = true;
+            _sealConfirmPending = false;
+            if (_input != null)
+            {
+                _input.readOnly = true;
+                _input.DeactivateInputField();
+            }
+            RefreshSealState();
+        }
+
+        private static void RefreshSealState()
+        {
+            bool sealedLetter = _item != null && LetterItem.IsSealed(_item);
+            bool canSeal = _item != null && !_readOnly && !sealedLetter;
+
+            if (_sealButton != null) _sealButton.SetActive(canSeal);
+            if (_sealButtonLabel != null)
+            {
+                _sealButtonLabel.text = _sealConfirmPending ? "Confirm seal" : "Seal letter";
+            }
+            if (_sealObject != null) _sealObject.SetActive(sealedLetter);
+            if (_signatureText != null)
+            {
+                _signatureText.text = sealedLetter ? LetterItem.SignatureLine(_item) : "";
+            }
+
+            if (sealedLetter) SetText(_sealStatus, "");
+            else if (_sealConfirmPending) SetText(_sealStatus, "Sealing signs your name and cannot be undone.");
+            else if (_readOnly) SetText(_sealStatus, "");
+            else SetText(_sealStatus, "Draft. Seal before sending.");
+        }
+
+        private static void SetText(Text target, string value)
+        {
+            if (target != null) target.text = value;
         }
 
         private static void OnTextChanged(string value)
@@ -363,7 +476,7 @@ namespace RavenCouriers.Items
             return text;
         }
 
-        private static void CreateSeal(Transform parent, Vector2 position)
+        private static GameObject CreateSeal(Transform parent, Vector2 position)
         {
             var seal = new GameObject("LetterWaxSeal", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
             seal.transform.SetParent(parent, false);
@@ -383,6 +496,7 @@ namespace RavenCouriers.Items
             mark.alignment = TextAnchor.MiddleCenter;
             mark.text = "RC";
             mark.raycastTarget = false;
+            return seal;
         }
 
         private static void SetRect(RectTransform rect, Vector2 anchor, Vector2 pivot, Vector2 positionAnchor,

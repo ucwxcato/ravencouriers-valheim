@@ -11,6 +11,7 @@ namespace RavenCouriers.Coop
         internal const string BundleResource = "ravencouriers_birdhouse";
         internal const string VisualName = "RC_BirdHouse_Visual";
         internal const string IconName = "RC_BirdHouse_Icon";
+        internal const float VisualScaleMultiplier = 2f;
 
         // Valheim's piece shader. Shader.Find returns null if the name is wrong, which is logged below.
         internal const string ValheimShader = "Custom/Piece";
@@ -30,6 +31,18 @@ namespace RavenCouriers.Coop
         // Replace the beehive's visuals with the bird house. The beehive's colliders and its Piece/ZNetView stay.
         internal static void Apply(GameObject pieceRoot, GameObject visualPrefab, GameObject basePrefab)
         {
+            // The beehive's LODGroup would re-enable its old renderers after this method disables them.
+            foreach (LODGroup lod in pieceRoot.GetComponents<LODGroup>())
+            {
+                Object.DestroyImmediate(lod);
+            }
+
+            foreach (ParticleSystem particles in pieceRoot.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                if (particles.gameObject != pieceRoot) particles.gameObject.SetActive(false);
+            }
+
             foreach (Renderer renderer in pieceRoot.GetComponentsInChildren<Renderer>(true))
             {
                 renderer.enabled = false;
@@ -37,6 +50,8 @@ namespace RavenCouriers.Coop
 
             GameObject visual = Object.Instantiate(visualPrefab, pieceRoot.transform);
             visual.name = "RC_BirdHouse_Visual_Instance";
+            // The source bundle is built at 1.2 m; the owner wants the raven coop twice that size.
+            visual.transform.localScale *= VisualScaleMultiplier;
 
             Shader shader = FindPieceShader(basePrefab);
             if (shader == null) shader = Shader.Find(ValheimShader);
@@ -53,14 +68,61 @@ namespace RavenCouriers.Coop
                 {
                     Material source = materials[i];
                     if (source == null) continue;
-
-                    Texture baseTexture = source.HasProperty("_BaseMap") ? source.GetTexture("_BaseMap") : source.mainTexture;
-                    var material = new Material(shader) { color = Color.white };
-                    if (baseTexture != null) material.mainTexture = baseTexture;
-                    materials[i] = material;
+                    materials[i] = CreatePieceMaterial(source, shader);
                 }
                 renderer.sharedMaterials = materials;
             }
+        }
+
+        private static Material CreatePieceMaterial(Material source, Shader shader)
+        {
+            Texture baseTexture = GetTexture(source, "baseColorTexture");
+            if (baseTexture == null) baseTexture = GetTexture(source, "_BaseMap");
+            if (baseTexture == null) baseTexture = GetTexture(source, "_MainTex");
+
+            Texture normalTexture = GetTexture(source, "normalTexture");
+            if (normalTexture == null) normalTexture = GetTexture(source, "_BumpMap");
+
+            Color color = source.HasProperty("baseColorFactor") ? source.GetColor("baseColorFactor") : Color.white;
+            var material = new Material(shader)
+            {
+                name = "RC_BirdHouse_" + source.name,
+                color = color
+            };
+
+            if (baseTexture != null)
+            {
+                material.mainTexture = baseTexture;
+                if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", baseTexture);
+                if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", baseTexture);
+            }
+            else
+            {
+                Plugin.Error($"Bird house material '{source.name}' had no base color texture.");
+            }
+
+            if (normalTexture != null && material.HasProperty("_BumpMap"))
+            {
+                material.SetTexture("_BumpMap", normalTexture);
+                if (material.HasProperty("_BumpScale")) material.SetFloat("_BumpScale", 1f);
+            }
+
+            // The imported model uses glTF's metallic/roughness workflow, while Valheim's piece shader
+            // expects its own maps. Keep the wood readable and avoid the source's default white specular.
+            if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
+            if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", 0.2f);
+            if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);
+            if (material.HasProperty("_AddSnow")) material.SetInt("_AddSnow", 0);
+            if (material.HasProperty("_AddRain")) material.SetFloat("_AddRain", 0f);
+            if (material.HasProperty("_ValueNoise")) material.SetFloat("_ValueNoise", 0f);
+            if (material.HasProperty("_ValueNoiseVertex")) material.SetFloat("_ValueNoiseVertex", 0f);
+            if (material.HasProperty("_NoiseTex")) material.SetTexture("_NoiseTex", Texture2D.blackTexture);
+            return material;
+        }
+
+        private static Texture GetTexture(Material material, string property)
+        {
+            return material.HasProperty(property) ? material.GetTexture(property) : null;
         }
 
         private static Shader FindPieceShader(GameObject basePrefab)

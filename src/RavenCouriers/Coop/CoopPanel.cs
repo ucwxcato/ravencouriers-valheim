@@ -1,45 +1,53 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using Jotunn.Managers;
+using RavenCouriers.Items;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace RavenCouriers.Coop
 {
-    // The coop's custom inventory panel. Built like RuneStorage's terminal panel: a Jötunn wood panel under
-    // GUIManager.CustomGUIFront, rebuilt on OnCustomGUIAvailable, and shown or hidden on demand.
-    //
-    // Layout (top-left origin, 720x560). Items are icon tiles, four across, with no scroll list:
-    //   left:  "Your items" tiles, 16 per page with Prev and Next. Click a tile to move its stack into the outbox.
-    //   right: "Outbox" tiles. Click a tile to return it to you.
-    //          Inbox and in-flight stay as read-only text for now.
-    //
-    // Moves are checked before anything is removed, so a full outbox or inventory cannot lose items.
+    // The coop panel uses one calm, readable layout: player inventory on the left, sending on the right.
+    // Inbox and inventory pages are real paged tile grids, not truncated text or fragile scroll views.
     internal static class CoopPanel
     {
-        private const float PanelWidth = 720f;
-        private const float PanelHeight = 560f;
-        private const float TileSize = 72f;
-        private const float TileGap = 8f;
+        private const float PanelWidth = 960f;
+        private const float PanelHeight = 820f;
+        private const float TileSize = 84f;
+        private const float TileGap = 12f;
         private const int Columns = 4;
-        private const int PlayerRows = 4;
+        private const int PlayerRows = 5;
+        private const int InboxRows = 2;
         private const int PlayerTilesPerPage = Columns * PlayerRows;
+        private const int InboxTilesPerPage = Columns * InboxRows;
+        private const float LeftX = 32f;
+        private const float RightX = 440f;
+        private const float GridWidth = Columns * TileSize + (Columns - 1) * TileGap;
 
-        private static readonly Color AccentColor = new Color(0.95f, 0.82f, 0.45f);
-        private static readonly Color BodyColor = new Color(0.96f, 0.94f, 0.89f);
-        private static readonly Color InsetColor = new Color(0f, 0f, 0f, 0.42f);
+        private static readonly Color AccentColor = new Color32(240, 205, 115, 255);
+        private static readonly Color BodyColor = new Color32(245, 239, 222, 255);
+        private static readonly Color MutedColor = new Color32(211, 196, 166, 255);
+        private static readonly Color InsetColor = new Color(0f, 0f, 0f, 0.52f);
         private static readonly Vector2 TopLeft = new Vector2(0f, 1f);
 
         private static GameObject _panel;
+        private static Text _coopNameText;
         private static Text _statusText;
         private static Text _pageLabel;
-        private static Text _inboxText;
+        private static Text _inboxPageLabel;
+        private static Text _nestText;
         private static Text _flightText;
+        private static Image _nestIcon;
+        private static Button _playerPrevButton;
+        private static Button _playerNextButton;
+        private static Button _inboxPrevButton;
+        private static Button _inboxNextButton;
         private static RectTransform _playerGrid;
         private static RectTransform _outboxGrid;
+        private static RectTransform _inboxGrid;
         private static int _playerPage;
+        private static int _inboxPage;
         private static RavenCoop _coop;
         private static bool _open;
         private static bool _restoreCursor;
@@ -52,12 +60,20 @@ namespace RavenCouriers.Coop
         {
             if (_open) Close();
             _panel = null;
+            _coopNameText = null;
             _statusText = null;
             _pageLabel = null;
-            _inboxText = null;
+            _inboxPageLabel = null;
+            _nestText = null;
             _flightText = null;
+            _nestIcon = null;
+            _playerPrevButton = null;
+            _playerNextButton = null;
+            _inboxPrevButton = null;
+            _inboxNextButton = null;
             _playerGrid = null;
             _outboxGrid = null;
+            _inboxGrid = null;
             _coop = null;
 
             GUIManager gui = GUIManager.Instance;
@@ -76,8 +92,9 @@ namespace RavenCouriers.Coop
 
             _coop = coop;
             _playerPage = 0;
+            _inboxPage = 0;
             Show();
-            Refresh("Click an item to move it.");
+            Refresh("Select an item to move it to the outbox.");
         }
 
         internal static void Close()
@@ -108,43 +125,46 @@ namespace RavenCouriers.Coop
             _panel.SetActive(false);
             _panel.AddComponent<CoopPanelRuntime>();
 
-            Text title = CreateText(gui, "CoopTitle", "Raven Coop", new Vector2(PanelWidth, 40f), 30, AccentColor,
-                TextAnchor.UpperCenter, true);
-            Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(PanelWidth, 40f));
+            CreateText(gui, "CoopTitle", "Raven Coop", _panel.transform,
+                new Vector2(LeftX, -24f), new Vector2(680f, 40f), 32, AccentColor, TextAnchor.UpperLeft, true);
+            _coopNameText = CreateText(gui, "CoopName", "", _panel.transform,
+                new Vector2(LeftX, -68f), new Vector2(680f, 28f), 19, BodyColor, TextAnchor.UpperLeft, false);
 
-            _statusText = CreateText(gui, "CoopStatus", "", new Vector2(652f, 28f), 17, BodyColor, TextAnchor.UpperLeft, false);
-            Place(_statusText.rectTransform, TopLeft, TopLeft, new Vector2(34f, -74f), new Vector2(652f, 28f));
-
-            // Left: your items, with paging.
-            CreateHeader("CoopHeaderPlayer", "Your items (click to send)", new Vector2(34f, -112f), 320f);
-            _playerGrid = CreateGridRoot("CoopPlayerGrid", new Vector2(34f, -140f));
-
-            Vector2 pageRow = new Vector2(34f, -(140f + PlayerRows * TileSize + (PlayerRows - 1) * TileGap + 10f));
-            CreatePagingButton(gui, "CoopPrev", "< Prev", pageRow, 90f, () => ChangePage(-1));
-            _pageLabel = CreateText(gui, "CoopPageLabel", "", new Vector2(140f, 34f), 17, BodyColor, TextAnchor.MiddleCenter, false);
-            Place(_pageLabel.rectTransform, TopLeft, TopLeft, pageRow + new Vector2(100f, 0f), new Vector2(140f, 34f));
-            CreatePagingButton(gui, "CoopNext", "Next >", pageRow + new Vector2(250f, 0f), 90f, () => ChangePage(1));
-
-            // Right: outbox tiles (two rows of four), then read-only inbox and in-flight.
-            CreateHeader("CoopHeaderOutbox", "Outbox (click to return)", new Vector2(366f, -112f), 320f);
-            _outboxGrid = CreateGridRoot("CoopOutboxGrid", new Vector2(366f, -140f));
-
-            CreateHeader("CoopHeaderInbox", "Inbox (received)", new Vector2(366f, -316f), 320f);
-            _inboxText = CreateInsetText(gui, "CoopInbox", new Vector2(366f, -344f), new Vector2(320f, 96f));
-
-            CreateHeader("CoopHeaderFlight", "In flight", new Vector2(366f, -452f), 320f);
-            _flightText = CreateInsetText(gui, "CoopFlight", new Vector2(366f, -480f), new Vector2(320f, 56f));
-
-            GameObject closeButton = gui.CreateButton(
-                "Close",
-                _panel.transform,
-                new Vector2(1f, 1f),
-                new Vector2(1f, 1f),
-                new Vector2(-74f, -38f),
-                86f,
-                36f);
-            closeButton.transform.SetParent(_panel.transform, false);
+            GameObject closeButton = CreateButton(gui, "CoopClose", "Close",
+                new Vector2(816f, -28f), new Vector2(112f, 44f));
             closeButton.GetComponent<Button>().onClick.AddListener(Close);
+
+            CreateDivider(new Vector2(LeftX, -106f), new Vector2(PanelWidth - 64f, 1f));
+
+            CreateSectionHeader(gui, "Your items", "Select an item to move it to the outbox.",
+                LeftX, -124f, GridWidth);
+            _playerGrid = CreateGridRoot("CoopPlayerGrid", new Vector2(LeftX, -184f));
+            _playerPrevButton = CreatePagingButton(gui, "CoopPrev", "Previous", new Vector2(LeftX, -668f), 112f,
+                () => ChangePlayerPage(-1));
+            _pageLabel = CreateText(gui, "CoopPageLabel", "", _panel.transform,
+                new Vector2(152f, -668f), new Vector2(132f, 44f), 16, BodyColor, TextAnchor.MiddleCenter, false);
+            _playerNextButton = CreatePagingButton(gui, "CoopNext", "Next", new Vector2(292f, -668f), 112f,
+                () => ChangePlayerPage(1));
+
+            CreateSectionHeader(gui, "Outbox", "Select an item here to return it to your inventory.",
+                RightX, -124f, 488f);
+            _outboxGrid = CreateGridRoot("CoopOutboxGrid", new Vector2(RightX, -184f));
+
+            CreateNestAndFlight(gui);
+
+            CreateSectionHeader(gui, "Inbox", "Delivered items wait here.",
+                RightX, -464f, 488f);
+            _inboxGrid = CreateGridRoot("CoopInboxGrid", new Vector2(RightX, -524f));
+            _inboxPrevButton = CreatePagingButton(gui, "CoopInboxPrev", "Previous", new Vector2(RightX, -720f), 112f,
+                () => ChangeInboxPage(-1));
+            _inboxPageLabel = CreateText(gui, "CoopInboxPageLabel", "", _panel.transform,
+                new Vector2(560f, -720f), new Vector2(248f, 44f), 16, BodyColor, TextAnchor.MiddleCenter, false);
+            _inboxNextButton = CreatePagingButton(gui, "CoopInboxNext", "Next", new Vector2(816f, -720f), 112f,
+                () => ChangeInboxPage(1));
+
+            _statusText = CreateText(gui, "CoopStatus", "", _panel.transform,
+                new Vector2(LeftX, -778f), new Vector2(PanelWidth - 64f, 28f), 16, BodyColor,
+                TextAnchor.UpperLeft, false);
         }
 
         private static void Show()
@@ -161,7 +181,6 @@ namespace RavenCouriers.Coop
             GUIManager.BlockInput(true);
         }
 
-        // Rebuilds the tiles and read-only sections from the live inventories.
         private static void Refresh(string message)
         {
             if (_coop == null) return;
@@ -176,47 +195,97 @@ namespace RavenCouriers.Coop
 
             Inventory coopInventory = container.GetInventory();
             int inboxSlots = Plugin.InboxSlots.Value;
+            string coopName = _coop.CoopName.Length > 0 ? _coop.CoopName : "Unnamed coop";
+            SetText(_coopNameText, coopName);
 
-            // Your items: one tile per stack, paged.
             ClearChildren(_playerGrid);
             var playerItems = new List<ItemDrop.ItemData>(player.GetInventory().GetAllItems());
-            int pages = Math.Max(1, (playerItems.Count + PlayerTilesPerPage - 1) / PlayerTilesPerPage);
-            _playerPage = Math.Max(0, Math.Min(_playerPage, pages - 1));
-            int start = _playerPage * PlayerTilesPerPage;
-            for (int i = 0; i < PlayerTilesPerPage && start + i < playerItems.Count; i++)
+            int playerPages = PageCount(playerItems.Count, PlayerTilesPerPage);
+            _playerPage = Mathf.Clamp(_playerPage, 0, playerPages - 1);
+            int playerStart = _playerPage * PlayerTilesPerPage;
+            int playerShown = Math.Min(PlayerTilesPerPage, playerItems.Count - playerStart);
+            for (int i = 0; i < playerShown; i++)
             {
-                ItemDrop.ItemData item = playerItems[start + i];
-                AddTile(_playerGrid, i, item, () => SendToOutbox(item));
+                ItemDrop.ItemData item = playerItems[playerStart + i];
+                AddTile(_playerGrid, i, item, () => SendToOutbox(item), true);
             }
-            SetText(_pageLabel, $"Page {_playerPage + 1} of {pages}");
+            if (playerItems.Count == 0)
+            {
+                AddEmptyMessage(_playerGrid, "Your inventory is empty.", GridWidth);
+            }
+            SetText(_pageLabel, $"Page {_playerPage + 1} of {playerPages}");
+            if (_playerPrevButton != null) _playerPrevButton.interactable = _playerPage > 0;
+            if (_playerNextButton != null) _playerNextButton.interactable = _playerPage < playerPages - 1;
 
-            // Outbox: stacks in the outbox row of the coop's grid, shown as tiles.
             ClearChildren(_outboxGrid);
-            int outboxTile = 0;
-            var inbox = new StringBuilder();
-            var flight = new StringBuilder();
-            foreach (ItemDrop.ItemData item in coopInventory.GetAllItems())
+            List<ItemDrop.ItemData> outbox = ItemsIn(coopInventory, CoopLayout.Outbox);
+            for (int i = 0; i < outbox.Count; i++)
             {
-                int index = CoopLayout.IndexOf(item.m_gridPos.x, item.m_gridPos.y);
-                if (CoopLayout.Outbox.Contains(index))
-                {
-                    ItemDrop.ItemData captured = item;
-                    AddTile(_outboxGrid, outboxTile++, item, () => ReturnFromOutbox(captured));
-                }
-                else if (CoopLayout.Inbox(inboxSlots).Contains(index)) inbox.Append(ItemLabel(item)).Append('\n');
-                else if (CoopLayout.Flight(inboxSlots).Contains(index)) flight.Append(ItemLabel(item)).Append('\n');
+                ItemDrop.ItemData captured = outbox[i];
+                AddTile(_outboxGrid, i, captured, () => ReturnFromOutbox(captured), true);
+            }
+            if (outbox.Count == 0)
+            {
+                AddEmptyMessage(_outboxGrid, "Outbox empty. Select an item on the left.", GridWidth);
             }
 
-            SetText(_inboxText, inbox.Length > 0 ? inbox.ToString() : "Empty");
-            SetText(_flightText, flight.Length > 0 ? flight.ToString() : "Nothing in flight");
+            ClearChildren(_inboxGrid);
+            List<ItemDrop.ItemData> inbox = ItemsIn(coopInventory, CoopLayout.Inbox(inboxSlots));
+            int inboxPages = PageCount(inbox.Count, InboxTilesPerPage);
+            _inboxPage = Mathf.Clamp(_inboxPage, 0, inboxPages - 1);
+            int inboxStart = _inboxPage * InboxTilesPerPage;
+            int inboxShown = Math.Min(InboxTilesPerPage, inbox.Count - inboxStart);
+            for (int i = 0; i < inboxShown; i++)
+            {
+                AddTile(_inboxGrid, i, inbox[inboxStart + i], null, false);
+            }
+            if (inbox.Count == 0)
+            {
+                AddEmptyMessage(_inboxGrid, "Inbox empty. Delivered letters will appear here.", GridWidth);
+            }
+            SetText(_inboxPageLabel, $"Page {_inboxPage + 1} of {inboxPages}");
+            if (_inboxPrevButton != null) _inboxPrevButton.interactable = _inboxPage > 0;
+            if (_inboxNextButton != null) _inboxNextButton.interactable = _inboxPage < inboxPages - 1;
 
-            string coopName = _coop.CoopName.Length > 0 ? _coop.CoopName : "Unnamed coop";
-            SetText(_statusText, $"{coopName}. {message}");
+            RefreshNest(coopInventory);
+            RefreshFlight(ItemsIn(coopInventory, CoopLayout.Flight(inboxSlots)));
+            SetText(_statusText, message);
         }
 
-        // Moves a whole stack from your inventory into the first free outbox slot.
+        private static void RefreshNest(Inventory inventory)
+        {
+            ItemDrop.ItemData nest = ItemAt(inventory, CoopLayout.Nest.Start);
+            bool hasNest = nest != null;
+            if (_nestIcon != null)
+            {
+                _nestIcon.enabled = hasNest;
+                _nestIcon.sprite = hasNest && nest.m_shared.m_icons != null && nest.m_shared.m_icons.Length > 0
+                    ? nest.m_shared.m_icons[0]
+                    : null;
+            }
+            SetText(_nestText, hasNest ? "Raven nest\n" + ItemName(nest) : "Raven nest\nEmpty");
+        }
+
+        private static void RefreshFlight(List<ItemDrop.ItemData> flight)
+        {
+            if (flight.Count == 0)
+            {
+                SetText(_flightText, "In flight\nNothing in flight");
+                return;
+            }
+
+            string label = flight.Count == 1 ? ItemName(flight[0]) : $"{ItemName(flight[0])} +{flight.Count - 1} more";
+            SetText(_flightText, "In flight\n" + label);
+        }
+
         private static void SendToOutbox(ItemDrop.ItemData item)
         {
+            if (LetterItem.IsLetter(item) && !LetterItem.CanSend(item))
+            {
+                Refresh("Seal the letter before placing it in the outbox.");
+                return;
+            }
+
             Container container = _coop != null ? _coop.GetComponent<Container>() : null;
             Player player = Player.m_localPlayer;
             if (container == null || player == null) return;
@@ -229,7 +298,6 @@ namespace RavenCouriers.Coop
                 return;
             }
 
-            // Remove from the player only after the slot is confirmed, and put the stack back if the move fails.
             Vector2i target = slot.Value;
             if (!player.GetInventory().RemoveItem(item))
             {
@@ -244,10 +312,9 @@ namespace RavenCouriers.Coop
                 return;
             }
 
-            Refresh($"Sent {ItemName(item)} to the outbox.");
+            Refresh($"Moved {ItemName(item)} to the outbox.");
         }
 
-        // Moves a stack from the outbox back to your inventory, and restores its slot if you have no room.
         private static void ReturnFromOutbox(ItemDrop.ItemData item)
         {
             Container container = _coop != null ? _coop.GetComponent<Container>() : null;
@@ -256,7 +323,6 @@ namespace RavenCouriers.Coop
 
             Inventory coopInventory = container.GetInventory();
             Vector2i original = new Vector2i(item.m_gridPos.x, item.m_gridPos.y);
-
             if (!coopInventory.RemoveItem(item))
             {
                 Refresh("Could not take that item out of the outbox.");
@@ -273,72 +339,176 @@ namespace RavenCouriers.Coop
             Refresh($"Returned {ItemName(item)} to your inventory.");
         }
 
-        private static void ChangePage(int delta)
+        private static void ChangePlayerPage(int delta)
         {
             _playerPage = Math.Max(0, _playerPage + delta);
-            Refresh("Click an item to move it.");
+            Refresh("Select an item to move it to the outbox.");
+        }
+
+        private static void ChangeInboxPage(int delta)
+        {
+            _inboxPage = Math.Max(0, _inboxPage + delta);
+            Refresh("Delivered items wait here.");
         }
 
         private static Vector2i? FindFreeOutboxSlot(Inventory inventory)
         {
             for (int i = CoopLayout.Outbox.Start; i < CoopLayout.Outbox.End; i++)
             {
-                int x = i % CoopLayout.ColumnCount;
-                int y = i / CoopLayout.ColumnCount;
-                if (inventory.GetItemAt(x, y) == null) return new Vector2i(x, y);
+                Vector2i slot = SlotPosition(i);
+                if (inventory.GetItemAt(slot.x, slot.y) == null) return slot;
             }
             return null;
         }
 
+        private static List<ItemDrop.ItemData> ItemsIn(Inventory inventory, SlotRange range)
+        {
+            var items = new List<ItemDrop.ItemData>();
+            for (int i = range.Start; i < range.End; i++)
+            {
+                ItemDrop.ItemData item = ItemAt(inventory, i);
+                if (item != null) items.Add(item);
+            }
+            return items;
+        }
+
+        private static ItemDrop.ItemData ItemAt(Inventory inventory, int index)
+        {
+            Vector2i slot = SlotPosition(index);
+            return inventory.GetItemAt(slot.x, slot.y);
+        }
+
+        private static Vector2i SlotPosition(int index) =>
+            new Vector2i(index % CoopLayout.ColumnCount, index / CoopLayout.ColumnCount);
+
+        private static int PageCount(int itemCount, int perPage) =>
+            Math.Max(1, (itemCount + perPage - 1) / perPage);
+
         private static string ItemName(ItemDrop.ItemData item) => Localization.instance.Localize(item.m_shared.m_name);
 
-        private static string ItemLabel(ItemDrop.ItemData item) => $"{ItemName(item)}  x{item.m_stack}";
-
-        // One clickable icon tile. Lays out by position in a fixed grid, four across.
-        private static void AddTile(RectTransform grid, int index, ItemDrop.ItemData item, UnityAction onClick)
+        private static void AddTile(RectTransform grid, int index, ItemDrop.ItemData item,
+            UnityAction onClick, bool interactive)
         {
             int column = index % Columns;
             int row = index / Columns;
             Vector2 position = new Vector2(column * (TileSize + TileGap), -row * (TileSize + TileGap));
 
-            GameObject tile = GUIManager.Instance.CreateButton("", grid, TopLeft, TopLeft, Vector2.zero, TileSize, TileSize);
+            GameObject tile;
+            if (interactive)
+            {
+                tile = GUIManager.Instance.CreateButton("", grid, TopLeft, TopLeft, Vector2.zero, TileSize, TileSize);
+                Button button = tile.GetComponent<Button>();
+                button.onClick.AddListener(onClick);
+                button.navigation = new Navigation { mode = Navigation.Mode.Automatic };
+            }
+            else
+            {
+                tile = new GameObject("CoopItem", typeof(RectTransform), typeof(Image));
+                tile.transform.SetParent(grid, false);
+                tile.GetComponent<Image>().color = InsetColor;
+            }
+
             tile.name = "CoopTile_" + index;
             tile.transform.SetParent(grid, false);
             Place(tile.GetComponent<RectTransform>(), TopLeft, TopLeft, position, new Vector2(TileSize, TileSize));
-            tile.GetComponent<Button>().onClick.AddListener(onClick);
 
-            // The item icon fills the tile, inset a little so the tile edge still shows as the button.
             var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(Image));
             iconObject.transform.SetParent(tile.transform, false);
-            var icon = iconObject.GetComponent<Image>();
+            Image icon = iconObject.GetComponent<Image>();
             icon.sprite = item.m_shared.m_icons != null && item.m_shared.m_icons.Length > 0 ? item.m_shared.m_icons[0] : null;
             icon.preserveAspect = true;
             icon.raycastTarget = false;
+            Place(iconObject.GetComponent<RectTransform>(), TopLeft, TopLeft,
+                new Vector2(12f, -7f), new Vector2(60f, 46f));
 
-            RectTransform iconRect = iconObject.GetComponent<RectTransform>();
-            iconRect.anchorMin = Vector2.zero;
-            iconRect.anchorMax = Vector2.one;
-            iconRect.offsetMin = new Vector2(8f, 8f);
-            iconRect.offsetMax = new Vector2(-8f, -8f);
+            CreateText(GUIManager.Instance, "ItemName", ItemName(item), tile.transform,
+                new Vector2(4f, -56f), new Vector2(76f, 25f), 13, BodyColor, TextAnchor.UpperCenter, false);
+            if (item.m_stack > 1)
+            {
+                CreateText(GUIManager.Instance, "ItemStack", "x" + item.m_stack, tile.transform,
+                    new Vector2(48f, -7f), new Vector2(32f, 20f), 14, AccentColor, TextAnchor.UpperRight, false);
+            }
+        }
+
+        private static void AddEmptyMessage(RectTransform grid, string message, float width)
+        {
+            CreateText(GUIManager.Instance, "Empty", message, grid,
+                new Vector2(8f, -8f), new Vector2(width - 16f, 54f), 16, MutedColor, TextAnchor.UpperLeft, false);
         }
 
         private static RectTransform CreateGridRoot(string name, Vector2 position)
         {
             var root = new GameObject(name, typeof(RectTransform));
             root.transform.SetParent(_panel.transform, false);
-            var rect = root.GetComponent<RectTransform>();
-            Place(rect, TopLeft, TopLeft, position, new Vector2(Columns * TileSize + (Columns - 1) * TileGap, 0f));
+            RectTransform rect = root.GetComponent<RectTransform>();
+            Place(rect, TopLeft, TopLeft, position, new Vector2(GridWidth, 0f));
             return rect;
         }
 
-        private static void CreatePagingButton(GUIManager gui, string name, string label, Vector2 position, float width,
-            UnityAction onClick)
+        private static void CreateNestAndFlight(GUIManager gui)
         {
-            GameObject button = gui.CreateButton(label, _panel.transform, TopLeft, TopLeft, Vector2.zero, width, 34f);
+            GameObject nestBox = CreateInset("CoopNest", new Vector2(RightX, -380f), new Vector2(236f, 64f));
+            var iconObject = new GameObject("NestIcon", typeof(RectTransform), typeof(Image));
+            iconObject.transform.SetParent(nestBox.transform, false);
+            _nestIcon = iconObject.GetComponent<Image>();
+            _nestIcon.preserveAspect = true;
+            _nestIcon.raycastTarget = false;
+            Place(_nestIcon.rectTransform, TopLeft, TopLeft, new Vector2(8f, -8f), new Vector2(48f, 48f));
+            _nestText = CreateText(gui, "NestText", "", nestBox.transform,
+                new Vector2(64f, -9f), new Vector2(164f, 48f), 16, BodyColor, TextAnchor.UpperLeft, false);
+
+            GameObject flightBox = CreateInset("CoopFlight", new Vector2(672f, -380f), new Vector2(256f, 64f));
+            _flightText = CreateText(gui, "FlightText", "", flightBox.transform,
+                new Vector2(12f, -9f), new Vector2(232f, 48f), 16, BodyColor, TextAnchor.UpperLeft, false);
+        }
+
+        private static GameObject CreateInset(string name, Vector2 position, Vector2 size)
+        {
+            var inset = new GameObject(name, typeof(RectTransform), typeof(Image));
+            inset.transform.SetParent(_panel.transform, false);
+            inset.GetComponent<Image>().color = InsetColor;
+            Place(inset.GetComponent<RectTransform>(), TopLeft, TopLeft, position, size);
+            return inset;
+        }
+
+        private static void CreateSectionHeader(GUIManager gui, string title, string helper,
+            float x, float y, float width)
+        {
+            CreateText(gui, title + "Header", title, _panel.transform,
+                new Vector2(x, y), new Vector2(width, 28f), 22, AccentColor, TextAnchor.UpperLeft, false);
+            CreateText(gui, title + "Hint", helper, _panel.transform,
+                new Vector2(x, y - 30f), new Vector2(width, 22f), 15, MutedColor, TextAnchor.UpperLeft, false);
+        }
+
+        private static void CreateDivider(Vector2 position, Vector2 size)
+        {
+            var divider = new GameObject("CoopDivider", typeof(RectTransform), typeof(Image));
+            divider.transform.SetParent(_panel.transform, false);
+            divider.GetComponent<Image>().color = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.35f);
+            Place(divider.GetComponent<RectTransform>(), TopLeft, TopLeft, position, size);
+        }
+
+        private static GameObject CreateButton(GUIManager gui, string name, string label,
+            Vector2 position, Vector2 size)
+        {
+            GameObject button = gui.CreateButton(label, _panel.transform, TopLeft, TopLeft,
+                Vector2.zero, size.x, size.y);
             button.name = name;
             button.transform.SetParent(_panel.transform, false);
-            Place(button.GetComponent<RectTransform>(), TopLeft, TopLeft, position, new Vector2(width, 34f));
-            button.GetComponent<Button>().onClick.AddListener(onClick);
+            Place(button.GetComponent<RectTransform>(), TopLeft, TopLeft, position, size);
+            Button component = button.GetComponent<Button>();
+            gui.ApplyButtonStyle(component, 16);
+            component.navigation = new Navigation { mode = Navigation.Mode.Automatic };
+            return button;
+        }
+
+        private static Button CreatePagingButton(GUIManager gui, string name, string label,
+            Vector2 position, float width, UnityAction onClick)
+        {
+            GameObject button = CreateButton(gui, name, label, position, new Vector2(width, 44f));
+            Button component = button.GetComponent<Button>();
+            component.onClick.AddListener(onClick);
+            return component;
         }
 
         private static void ClearChildren(RectTransform parent)
@@ -350,28 +520,8 @@ namespace RavenCouriers.Coop
             }
         }
 
-        private static void CreateHeader(string name, string label, Vector2 position, float width)
-        {
-            Text header = CreateText(GUIManager.Instance, name, label, new Vector2(width, 26f), 20, AccentColor,
-                TextAnchor.UpperLeft, false);
-            Place(header.rectTransform, TopLeft, TopLeft, position, new Vector2(width, 26f));
-        }
-
-        // A dark inset behind a read-only list, so the text reads cleanly on the wood.
-        private static Text CreateInsetText(GUIManager gui, string name, Vector2 position, Vector2 size)
-        {
-            var inset = new GameObject(name + "_Inset", typeof(RectTransform), typeof(Image));
-            inset.transform.SetParent(_panel.transform, false);
-            inset.GetComponent<Image>().color = InsetColor;
-            Place(inset.GetComponent<RectTransform>(), TopLeft, TopLeft, position, size);
-
-            Text text = CreateText(gui, name, "", size - new Vector2(16f, 8f), 17, BodyColor, TextAnchor.UpperLeft, false);
-            Place(text.rectTransform, TopLeft, TopLeft, position + new Vector2(8f, -4f), size - new Vector2(16f, 8f));
-            return text;
-        }
-
-        // Positions a rect by its pivot, relative to the panel's top-left.
-        private static void Place(RectTransform rect, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
+        private static void Place(RectTransform rect, Vector2 anchor, Vector2 pivot,
+            Vector2 position, Vector2 size)
         {
             rect.anchorMin = anchor;
             rect.anchorMax = anchor;
@@ -385,15 +535,15 @@ namespace RavenCouriers.Coop
             if (target != null) target.text = value;
         }
 
-        private static Text CreateText(GUIManager gui, string name, string value, Vector2 size, int fontSize,
-            Color color, TextAnchor alignment, bool title)
+        private static Text CreateText(GUIManager gui, string name, string value, Transform parent,
+            Vector2 position, Vector2 size, int fontSize, Color color, TextAnchor alignment, bool title)
         {
             GameObject textObject = gui.CreateText(
                 value,
-                _panel.transform,
+                parent,
                 TopLeft,
                 TopLeft,
-                Vector2.zero,
+                position,
                 title ? gui.NorseBold : gui.AveriaSerif,
                 fontSize,
                 color,
@@ -403,12 +553,14 @@ namespace RavenCouriers.Coop
                 size.y,
                 false);
             textObject.name = name;
-            textObject.transform.SetParent(_panel.transform, false);
+            textObject.transform.SetParent(parent, false);
 
             var text = textObject.GetComponent<Text>();
             text.alignment = alignment;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Truncate;
+            text.raycastTarget = false;
+            Place(text.rectTransform, TopLeft, TopLeft, position, size);
             return text;
         }
     }

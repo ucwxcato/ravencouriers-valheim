@@ -18,7 +18,7 @@ namespace RavenCouriers.EditorTools
         private const string BundleName = "ravencouriers_birdhouse";
         private const string BundleOutput = "Builds/ravencouriers";
         private const int IconSize = 256;
-        // Starting height for the bird house. Tune in-game; a bee's nest is roughly this tall.
+        // Base height for the bird house. The plugin applies the raven-sized 2x scale at runtime.
         private const float TargetHeightMetres = 1.2f;
 
         public static void BuildFromBatch()
