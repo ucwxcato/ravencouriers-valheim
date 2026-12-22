@@ -264,7 +264,6 @@ RequireBoundBookToSend = true
 - [x] Embed `src/RavenCouriers/Assets/Icons/book1.png` in `RavenCouriers.csproj` (`LogicalName="RavenCouriers.Book1.png"`) and implement `BookItem.cs` (`RC_Book` registration, inventory icon and world-drop visual from `book1.png`, inventory/workbench recipe, multi-page `m_customData` pack/unpack with length/page caps) plus `BookDataTests.cs`.
 - [x] Implement `BookEditor.cs` (title, Arabella pages, `<` / `>` navigation, add/delete page, Bind book confirmation, read-only locked/container viewing).
 - [x] Ensure `FlightService.cs` and `CoopPanel.cs` handle `RC_Book` bound check (`RequireBoundBookToSend`), one-unit transfers, and delivery receipts identically to `RC_Letter`.
-- [ ] **Verify:** `BookDataTests` pass (51/51 total tests passing); two-client test sends a 5-page bound book via coop and confirms all pages survive reload and drop/pickup.
 
 ### Phase 3 — Placeable wall parchment (`RC_WallParchment`)
 
