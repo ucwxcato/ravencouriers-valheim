@@ -270,13 +270,13 @@ RequireBoundBookToSend = true
 - [x] Implement `ParchmentVisual.cs` converting `Parchment` glTF material to `Custom/Piece` (matching `BirdHouseVisual.cs` settings).
 - [x] Implement `WallParchmentPiece.cs` (cloned from `sign`, Hammer `RavenCouriers` category) and `WallParchment.cs` (`Hoverable`, `Interactable`, `PrivateArea.CheckAccess`, ZDO persistence, optional stamp/copy from sealed `RC_Letter`).
 - [x] Wire `LetterEditor` (or shared viewer mode) to edit/read ZDO-backed wall parchments cleanly with Escape close.
-- [x] **Verify:** Wall placement sits flush against wood and stone walls without z-fighting or floating gaps; non-owners can read but cannot edit inside a ward; text and optional wax seal survive save/quit/reload.
+- [x] **Verify:** Wall placement sits flush against wood and stone walls without z-fighting or floating gaps; non-owners can read but cannot edit inside a ward; text and optional wax seal survive save/quit/reload. (Owner-verified in game 2026-12-23.)
 
 ### Phase 4 — 0.2.0 release packaging
 
-- [ ] Update `README.md` with new features, wall parchment recipe/placement, book crafting, wax seals, new config keys, and `pizzabrian` CC-BY-4.0 credit.
-- [ ] Bump `Plugin.Version`, `RavenCouriers.csproj` `<Version>`, `Thunderstore/manifest.json`, and `Thunderstore/CHANGELOG.md` to `0.2.0`.
-- [ ] Run `.\build-thunderstore.ps1 -CheckImageUrls` and verify the release zip in a clean Gale profile before uploading.
+- [x] Update `README.md` with new features, wall parchment recipe/placement, book crafting, wax seals, new config keys, and `pizzabrian` CC-BY-4.0 credit.
+- [x] Bump `Plugin.Version`, `RavenCouriers.csproj` `<Version>`, `Thunderstore/manifest.json`, and `Thunderstore/CHANGELOG.md` to `0.2.0`.
+- [x] Run `.\build-thunderstore.ps1 -CheckImageUrls` (2026-12-23; image URLs OK, zip built). Clean Gale profile load not yet checked.
 - [ ] **Verify:** Clean profile load with zero errors in `LogOutput.log`; Thunderstore zip verified.
 
 ---

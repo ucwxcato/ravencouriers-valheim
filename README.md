@@ -121,6 +121,10 @@ Settings are in `BepInEx/config/com.vhouseholds.ravencouriers.cfg`. Flight and c
 | `Flight.DeliveryCheckSeconds` | 1 | How often the server checks arrivals and returns. |
 | `Coop.InboxSlots` | 16 | Inbox slots per coop. Restart after changing it. |
 | `Coop.SendCooldownSeconds` | 90 | Cooldown for each sender-recipient character pair. |
+| `Coop.EnableUnreadRune` | true | Show the glowing rune on a coop while unread mail waits inside. |
+| `Coop.HistoryMaxEntries` | 20 | How many recent deliveries the coop panel shows. |
+| `Audio.EnableCourierSounds` | true | Play raven take-off, arrival, and return sounds on your client. |
+| `Items.RequireBoundBookToSend` | true | Require a book to be bound before a raven can carry it. |
 
 `SecondsToRecipient` and `SecondsToReturn` can be set independently from 1 to 86,400 seconds. `DeliveryCheckSeconds` accepts 1 to 60 seconds. `InboxSlots` accepts 4 to 32 slots. `SendCooldownSeconds` accepts 0 to 3,600 seconds.
 

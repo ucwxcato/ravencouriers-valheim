@@ -1,8 +1,8 @@
 {
   "name": "RavenCouriers",
-  "version_number": "0.1.0",
+  "version_number": "0.2.0",
   "website_url": "",
-  "description": "Send letters and single item units by raven across your world. One coop and one raven per character, with coop-box delivery or direct delivery to online players.",
+  "description": "Send letters, bound books, and single item units by raven across your world. Wax seals, unread runes, delivery history, and writable wall parchment.",
   "dependencies": [
     "denikson-BepInExPack_Valheim-5.4.2333",
     "ValheimModding-Jotunn-2.30.3"

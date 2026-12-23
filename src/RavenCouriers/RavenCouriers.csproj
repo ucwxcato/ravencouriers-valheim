@@ -4,7 +4,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>RavenCouriers</AssemblyName>
     <RootNamespace>RavenCouriers</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <ValheimPath Condition="'$(ValheimPath)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Valheim</ValheimPath>
     <ProfilePath Condition="'$(ProfilePath)' == ''">C:\Users\magni\AppData\Roaming\com.kesomannen.gale\valheim\profiles\Raven Couriers test profile</ProfilePath>
     <CachePath Condition="'$(CachePath)' == ''">$(UserProfile)\.nuget\packages</CachePath>
